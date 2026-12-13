@@ -19,14 +19,19 @@ input,textarea,button,select{font:inherit;color:inherit;border:1px solid var(--l
 textarea,input[type=text],input[type=password]{width:100%}
 textarea{min-height:130px;resize:vertical;margin-bottom:8px}
 summary{cursor:pointer;margin-top:12px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}button{cursor:pointer;font-weight:500}
-button.main{background:var(--blue);border-color:var(--blue);color:#fff}
+button.main,a.btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+a.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 11px;font-weight:500;color:inherit;text-decoration:none}
+a.btn:hover{border-color:var(--blue);color:var(--blue);text-decoration:none}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px;align-items:end}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field>span{font-size:13.5px;color:var(--mute)}
 .field>input,.field>select{width:100%}
-.sep{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px}
+.sep{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13.5px}
+.daylist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.dayrow{display:grid;grid-template-columns:minmax(150px,1fr) minmax(160px,1.4fr) auto auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.dayrow strong{font-size:14px}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .thumbs button{padding:0;width:84px;height:84px;overflow:hidden}
 .thumbs img{width:100%;height:100%;object-fit:cover}
@@ -41,10 +46,10 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 @media(max-width:600px){
 main{padding:16px 10px 170px}section,article{padding:14px}h1{font-size:23px}
 .row{flex-direction:column;align-items:stretch}
-.grid{grid-template-columns:1fr}
+.grid,.dayrow{grid-template-columns:1fr}
 .row input:not([type=checkbox]):not([type=file]),.row select{display:block;width:100%!important}
 .row input[type=date],.row input[type=datetime-local],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
-button{min-height:44px}
+button,a.btn{min-height:44px}
 footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 }
 </style></head><body><main>
@@ -79,9 +84,14 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
   <label class="field"><span>Gợi ý dịp</span><select id="occ-pick" aria-label="Gợi ý dịp"><option value="">-- Chọn để thêm dịp --</option></select></label>
 </div>
 <div class="row"><input id="req" type="text" placeholder="Yêu cầu biên tập, ví dụ: ngắn gọn, thân thiện, thêm lời mời liên hệ"></div>
-<div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label><button id="copy">Sao chép yêu cầu</button></div>
-<details><summary>Nâng cao: tự động biên tập bằng khóa API (có tính phí)</summary><div class="row"><input id="key" type="password" placeholder="Khóa Claude API (không bắt buộc, có tính phí)"><button id="auto">Tự động biên tập</button></div></details>
-<textarea id="result" placeholder="Kết quả biên tập hiện ở đây. Nếu dùng Claude ngoài công cụ, dán câu trả lời vào ô này." style="margin-top:8px"></textarea>
+<div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label><button id="copy">Sao chép yêu cầu</button><a class="btn" id="open-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener">Mở ChatGPT</a><a class="btn" id="open-gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">Mở Gemini</a><a class="btn" id="open-claude" href="https://claude.ai/new" target="_blank" rel="noopener">Mở Claude</a></div>
+<details id="ai-api-box"><summary>Kết nối trực tiếp qua API trong công cụ (Gemini miễn phí / OpenAI / Claude)</summary>
+<div class="grid">
+  <label class="field"><span>Chọn công cụ AI</span><select id="aiprovider" aria-label="Chọn công cụ AI"><option value="gemini">Google Gemini (có bản miễn phí)</option><option value="openai">OpenAI (ChatGPT)</option><option value="claude">Anthropic (Claude)</option></select></label>
+  <label class="field"><span>Khóa API (API Key)</span><input id="key" type="password" placeholder="Dán khóa Gemini API"></label>
+</div>
+<div class="row"><button class="main" id="auto">Tự động biên tập</button><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khóa Gemini miễn phí tại Google AI Studio</a></div></details>
+<textarea id="result" placeholder="Kết quả biên tập hiện ở đây. Nếu dùng ChatGPT, Gemini hoặc Claude ở tab khác, dán câu trả lời vào ô này." style="margin-top:8px"></textarea>
 <button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
 
 <section><h2>Xếp lịch theo thứ tự</h2>
@@ -95,6 +105,12 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
   <label class="field"><span>Thêm/bớt giờ vàng</span><select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ --</option></select></label>
 </div>
 <div class="row"><button class="main" id="plan">Xếp lịch</button></div>
+<div class="sep">
+  <strong>Hoặc chọn các ngày rời &amp; chỉnh giờ riêng từng ngày</strong>
+  <div class="row"><label>Chọn ngày <input id="pick-day" type="date"></label><button type="button" id="add-day">+ Thêm ngày</button><button type="button" id="clear-days">Xóa hết ngày đã chọn</button></div>
+  <div id="day-list" class="daylist"></div>
+  <div class="row"><button type="button" class="main" id="plan-days">Xếp lịch theo ngày rời</button></div>
+</div>
 <p id="pmsg">Facebook chỉ nhận lịch từ 10 phút đến khoảng 29 ngày tới. Bài xa hơn hãy gửi ở đợt sau.</p></section>
 
 <div id="list"></div>
@@ -162,16 +178,52 @@ function prompt_(){
   return src&&`Bạn là biên tập viên Fanpage. Với mỗi bài gốc dưới đây, viết ${$("nvar").value} bản mới, mỗi bản một góc nhìn, phù hợp các dịp: ${$("occ").value||"ngày thường, cuối tuần"}. Yêu cầu thêm: ${$("req").value||"không có"}. Giữ đúng sự thật, giá, thông tin liên hệ; không bịa ưu đãi. Tiếng Việt tự nhiên, không viết hoa tùy tiện. Chỉ trả về các bài, mỗi bản bắt đầu bằng một dòng [số bài gốc], ngăn cách bằng dòng ---.\n\n${src}`;
 }
 $("copy").onclick=async()=>{const q=prompt_();if(!q)return say("vmsg","Hãy thêm bài gốc trước.","bad");
-  try{await navigator.clipboard.writeText(q);say("vmsg","Đã sao chép. Dán vào Claude, rồi chép câu trả lời về ô trên.","ok")}
-  catch(e){$("result").value=q;say("vmsg","Hãy chép đoạn trong ô trên, gửi cho Claude, rồi thay bằng câu trả lời.")}};
-$("auto").onclick=async()=>{const q=prompt_(),k=$("key").value.trim();
+  try{await navigator.clipboard.writeText(q);say("vmsg","Đã sao chép. Dán vào công cụ AI (ChatGPT, Gemini, Claude…), rồi chép câu trả lời về ô dưới.","ok")}
+  catch(e){$("result").value=q;say("vmsg","Hãy chép đoạn trong ô trên, gửi cho công cụ AI, rồi thay bằng câu trả lời.")}};
+function bindAiLink(id,name,buildUrl){
+  $(id).onclick=e=>{
+    const q=prompt_();
+    if(!q){e.preventDefault();return say("vmsg","Hãy thêm bài gốc trước.","bad")}
+    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(q).catch(()=>{});
+    $(id).href=buildUrl(q);
+    say("vmsg",`Đã sao chép yêu cầu và mở ${name}. Nếu chưa tự điền, hãy bấm Dán (Ctrl+V), rồi chép câu trả lời về ô dưới.`,"ok");
+  };
+}
+bindAiLink("open-chatgpt","ChatGPT",q=>q.length<=3500?`https://chatgpt.com/?q=${encodeURIComponent(q)}`:"https://chatgpt.com/");
+bindAiLink("open-gemini","Gemini",()=>"https://gemini.google.com/app");
+bindAiLink("open-claude","Claude",q=>q.length<=3500?`https://claude.ai/new?q=${encodeURIComponent(q)}`:"https://claude.ai/new");
+try{const pv=localStorage.getItem("fp_ai_prov");if(pv)$("aiprovider").value=pv}catch(e){}
+function syncAiProvider(){
+  const p=$("aiprovider").value;
+  try{localStorage.setItem("fp_ai_prov",p)}catch(e){}
+  $("key").placeholder=p==="gemini"?"Dán khóa Gemini API (miễn phí tại Google AI Studio)":p==="openai"?"Dán khóa OpenAI API (sk-...)":"Dán khóa Claude API (sk-ant-...)";
+}
+$("aiprovider").onchange=syncAiProvider;syncAiProvider();
+$("auto").onclick=async()=>{const q=prompt_(),k=$("key").value.trim(),prov=$("aiprovider").value;
   if(!q||!k)return say("vmsg","Cần có bài gốc và khóa API.","bad");
   say("vmsg","Đang biên tập…");$("auto").disabled=true;
-  try{const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:16000,messages:[{role:"user",content:q}]})});
-    const j=await r.json();if(!r.ok)throw Error(j.error?.message);
-    $("result").value=j.content.filter(c=>c.type==="text").map(c=>c.text).join("");
-    say("vmsg",j.stop_reason==="max_tokens"?"Kết quả bị cắt, hãy giảm số bản.":"Xong. Đọc lại rồi thêm vào danh sách.","ok")}
-  catch(e){say("vmsg","Chưa biên tập được: "+e.message,"bad")}
+  try{
+    let text="",cut=false;
+    if(prov==="gemini"){
+      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(k),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:q}]}]})});
+      const j=await r.json();if(!r.ok)throw Error(j.error?.message||"Lỗi kết nối Gemini");
+      text=(j.candidates?.[0]?.content?.parts||[]).map(c=>c.text||"").join("");
+      cut=j.candidates?.[0]?.finishReason==="MAX_TOKENS";
+    }else if(prov==="openai"){
+      const r=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+k},body:JSON.stringify({model:"gpt-4o-mini",messages:[{role:"user",content:q}]})});
+      const j=await r.json();if(!r.ok)throw Error(j.error?.message||"Lỗi kết nối OpenAI");
+      text=j.choices?.[0]?.message?.content||"";
+      cut=j.choices?.[0]?.finish_reason==="length";
+    }else{
+      const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:16000,messages:[{role:"user",content:q}]})});
+      const j=await r.json();if(!r.ok)throw Error(j.error?.message||"Lỗi kết nối Claude");
+      text=j.content.filter(c=>c.type==="text").map(c=>c.text).join("");
+      cut=j.stop_reason==="max_tokens";
+    }
+    if(!text.trim())throw Error("AI không trả về nội dung.");
+    $("result").value=text;
+    say("vmsg",cut?"Kết quả bị cắt, hãy giảm số bản.":"Xong. Đọc lại rồi thêm vào danh sách.","ok");
+  }catch(e){say("vmsg","Chưa biên tập được: "+e.message,"bad")}
   $("auto").disabled=false};
 $("addvar").onclick=()=>{let n=0;
   $("result").value.split(/^\s*-{3,}\s*$/m).forEach(x=>{const m=x.trim().match(/^\**\[(\d+)\]\**\s*([\s\S]+)/);
@@ -179,12 +231,78 @@ $("addvar").onclick=()=>{let n=0;
   if(n)$("result").value="";render();say("vmsg",n?`Đã thêm ${n} bản, dùng lại ảnh của bài gốc.`:"Không thấy bài nào bắt đầu bằng [số].",n?"ok":"bad")};
 
 const local=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
-$("plan").onclick=()=>{const hs=$("hours").value.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0")).sort();
+const validHours=s=>s.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0")).sort();
+$("plan").onclick=()=>{const hs=validHours($("hours").value);
   if(!$("start").value||!hs.length)return say("pmsg","Hãy chọn ngày và nhập giờ dạng 08:00.","bad");
   let k=0,g=0,day=new Date($("start").value+"T00:00");const min=Date.now()+15*6e4,gap=Math.max(1,+$("gap").value|0);
   const todo=posts.filter(p=>!p.done&&!p.now&&!p.ref);
   while(k<todo.length&&g++<1000){for(const h of hs){const d=new Date(local(day).slice(0,11)+h);if(d>min&&k<todo.length)todo[k++].time=local(d)}day.setDate(day.getDate()+gap)}
   render();say("pmsg",`Đã xếp ${k} bài. Bạn vẫn sửa được giờ của từng bài.`,"ok")};
+
+let customDays=[];
+try{customDays=(JSON.parse(localStorage.getItem("fp_days"))||[]).filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date))}catch(e){}
+function saveDays(){try{localStorage.setItem("fp_days",JSON.stringify(customDays))}catch(e){}}
+function fmtDay(iso){
+  const [y,m,d]=iso.split("-").map(Number),dt=new Date(y,m-1,d);
+  const wd=["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Thứ Sáu","Thứ Bảy"][dt.getDay()];
+  return `${wd}, ${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}/${y}`;
+}
+function renderDays(){
+  customDays.sort((a,b)=>a.date.localeCompare(b.date));
+  const box=$("day-list");box.textContent="";
+  if(!customDays.length){
+    const p=document.createElement("p");p.textContent="Chưa chọn ngày rời nào. Chọn ngày ở trên rồi bấm “+ Thêm ngày” (ví dụ 14/12, 17/12, 22/12).";p.style.margin="4px 0 0";box.append(p);
+    return saveDays();
+  }
+  customDays.forEach((item,idx)=>{
+    const row=document.createElement("div");row.className="dayrow";
+    const lbl=document.createElement("strong");lbl.textContent=fmtDay(item.date);
+    const inp=document.createElement("input");inp.type="text";inp.value=item.hours;inp.placeholder="Ví dụ: 08:00, 19:30";inp.setAttribute("aria-label","Khung giờ ngày "+item.date);
+    inp.oninput=()=>{item.hours=inp.value;saveDays()};
+    const pre=document.createElement("select");pre.setAttribute("aria-label","Mẫu giờ cho ngày "+item.date);
+    pre.add(new Option("Mẫu giờ",""));
+    [["Sáng & Tối","08:00, 19:30"],["Sáng - Trưa - Tối","08:00, 12:00, 20:00"],["Trưa & Tối","11:30, 20:30"],["Chỉ sáng","08:00"],["Chỉ trưa","12:00"],["Chỉ tối","19:30"]].forEach(([t,v])=>pre.add(new Option(`${t} (${v})`,v)));
+    pre.onchange=()=>{if(!pre.value)return;item.hours=pre.value;inp.value=pre.value;pre.value="";saveDays()};
+    const del=document.createElement("button");del.type="button";del.textContent="Bỏ";
+    del.onclick=()=>{customDays.splice(idx,1);renderDays()};
+    row.append(lbl,inp,pre,del);box.append(row);
+  });
+  saveDays();
+}
+function addCustomDay(d){
+  if(!d)return false;
+  if(customDays.some(x=>x.date===d))return true;
+  customDays.push({date:d,hours:$("hours").value.trim()||"08:00, 19:30"});
+  renderDays();return true;
+}
+$("add-day").onclick=()=>{
+  const d=$("pick-day").value;
+  if(!d)return say("pmsg","Hãy chọn một ngày trước khi bấm + Thêm ngày.","bad");
+  if(customDays.some(x=>x.date===d))return say("pmsg",`Ngày ${fmtDay(d)} đã có trong danh sách.`,"bad");
+  addCustomDay(d);say("pmsg",`Đã thêm ${fmtDay(d)}. Bạn có thể sửa khung giờ riêng ngay ở dòng vừa thêm.`,"ok");
+};
+$("clear-days").onclick=()=>{customDays=[];renderDays();say("pmsg","Đã xóa danh sách ngày rời.")};
+$("plan-days").onclick=()=>{
+  if(!customDays.length&&$("pick-day").value)addCustomDay($("pick-day").value);
+  if(!customDays.length)return say("pmsg","Hãy thêm ít nhất 1 ngày rời trước khi xếp lịch.","bad");
+  const todo=posts.filter(p=>!p.done&&!p.now&&!p.ref);
+  if(!todo.length)return say("pmsg","Chưa có bài nào cần xếp lịch.","bad");
+  const min=Date.now()+15*6e4;let k=0,used=0,badHour=0;
+  for(const item of [...customDays].sort((a,b)=>a.date.localeCompare(b.date))){
+    const hs=validHours(item.hours);
+    if(!hs.length){badHour++;continue}
+    let hit=false;
+    for(const h of hs){
+      const d=new Date(item.date+"T"+h);
+      if(d>min&&k<todo.length){todo[k++].time=local(d);hit=true}
+    }
+    if(hit)used++;
+  }
+  render();
+  if(!k)return say("pmsg",badHour?"Giờ ở các ngày rời chưa đúng định dạng 08:00.":"Các ngày/giờ đã chọn đều đã qua hoặc dưới 15 phút tới.","bad");
+  say("pmsg",k<todo.length?`Đã xếp ${k}/${todo.length} bài vào ${used} ngày rời. Thêm ngày hoặc thêm giờ để xếp nốt ${todo.length-k} bài còn lại.`:`Đã xếp ${k} bài vào ${used} ngày rời. Bạn vẫn sửa được giờ của từng bài.`,"ok");
+};
+renderDays();
 
 async function fb(path,data){
   const body=new FormData();Object.entries({...data,access_token:$("token").value.trim()}).forEach(([k,v])=>body.append(k,v));
