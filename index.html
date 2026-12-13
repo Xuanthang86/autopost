@@ -49,11 +49,13 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 <p>Kết nối trang, đưa bài vào, thêm ảnh, chọn giờ rồi gửi lịch lên Facebook.</p>
 
 <section><h2>Kết nối Fanpage</h2>
-<div class="row"><button class="main" id="login">Đăng nhập bằng Facebook</button><select id="pages" hidden aria-label="Chọn trang"></select><span id="lmsg" class="status"></span></div>
-<details><summary>Kết nối thủ công bằng mã truy cập</summary>
-<div class="row"><input id="pid" type="text" placeholder="ID của trang"><input id="token" type="password" placeholder="Page access token (mã truy cập của trang)"></div>
-<div class="row"><button id="check">Kiểm tra kết nối</button><span id="conn" class="status"></span></div>
-<p>Mã truy cập không được lưu lại. Mỗi lần mở công cụ bạn dán lại.</p></details>
+<div class="row"><select id="pages" hidden aria-label="Chọn trang"></select></div>
+<details id="manualbox" open><summary>Kết nối trực tiếp bằng mã truy cập (không cần cài Meta App)</summary>
+<div class="row"><input id="pid" type="text" placeholder="ID của trang (có thể để trống nếu dán Token tài khoản)"><input id="token" type="password" placeholder="Access Token (mã truy cập trang hoặc tài khoản)"></div>
+<div class="row"><button class="main" id="check">Kiểm tra &amp; kết nối</button><span id="conn" class="status"></span></div>
+<p>Lấy mã miễn phí trong 30 giây tại <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Facebook Graph API Explorer</a> (chọn quyền <code>pages_show_list</code>, <code>pages_manage_posts</code>). Mã không được lưu lại trên máy chủ.</p></details>
+<details id="fbbox"><summary>Đăng nhập 1 chạm bằng nút Facebook (khi đã gắn ID ứng dụng Meta)</summary>
+<div class="row"><button class="main" id="login">Đăng nhập bằng Facebook</button><span id="lmsg" class="status"></span></div></details>
 <details id="adm" hidden><summary>Dành cho người quản lý công cụ</summary>
 <p>Nhập một lần, sau đó gửi đường dẫn chia sẻ cho người dùng (hoặc điền sẵn vào tệp <code>config.js</code>). <a href="huong-dan.html#quan-ly" target="_blank">Xem hướng dẫn cài đặt Meta App &amp; Cloudflare</a>.</p>
 <div class="row"><input id="appid" type="text" inputmode="numeric" placeholder="ID ứng dụng Meta"><input id="cfg" type="text" placeholder="Config ID (nếu dùng Login for Business)"><button id="share">Lưu và sao chép đường dẫn chia sẻ</button></div></details>
@@ -174,8 +176,27 @@ async function fb(path,data){
   const r=await fetch(API+path,{method:"POST",body}),j=await r.json();
   if(j.error)throw Error(j.error.message);return j;
 }
-$("check").onclick=async()=>{try{const r=await fetch(API+encodeURIComponent($("pid").value.trim())+"?fields=name&access_token="+encodeURIComponent($("token").value.trim())),j=await r.json();
-  if(j.error)throw Error(j.error.message);say("conn","Đã thấy trang: "+j.name,"ok")}catch(e){say("conn","Chưa kết nối được: "+e.message,"bad")}};
+$("check").onclick=async()=>{
+  const tok=$("token").value.trim(), pid=$("pid").value.trim();
+  if(!tok)return say("conn","Hãy dán mã truy cập (Access Token) trước.","bad");
+  say("conn","Đang kiểm tra…");
+  try{
+    if(pid){
+      const r=await fetch(API+encodeURIComponent(pid)+"?fields=name&access_token="+encodeURIComponent(tok)),j=await r.json();
+      if(j.error)throw Error(j.error.message);
+      return say("conn","Đã thấy trang: "+j.name,"ok");
+    }
+    const r=await fetch(API+"me/accounts?fields=id,name,access_token&limit=100&access_token="+encodeURIComponent(tok)),res=await r.json();
+    if(res.data&&res.data.length){
+      pages=res.data;$("pages").textContent="";pages.forEach((p,i)=>$("pages").add(new Option(p.name,i)));$("pages").hidden=false;pick();
+      return say("conn",`Đã kết nối ${pages.length} Fanpage. Đang dùng: ${pages[0].name}`,"ok");
+    }
+    const r2=await fetch(API+"me?fields=id,name,category&access_token="+encodeURIComponent(tok)),j2=await r2.json();
+    if(j2.id&&j2.category){$("pid").value=j2.id;return say("conn","Đã tự nhận trang: "+j2.name,"ok")}
+    if(res.error)throw Error(res.error.message);
+    throw Error("Không thấy Fanpage nào. Hãy cấp quyền pages_show_list và pages_manage_posts cho token.");
+  }catch(e){say("conn","Chưa kết nối được: "+e.message,"bad")}
+};
 
 const ready=p=>{const s=(new Date(p.time)-Date.now())/1000;return !p.done&&!p.draft&&!p.ref&&(p.text.trim()||p.files.length)&&(p.now||(s>600&&s<29*86400))};
 $("send").onclick=async()=>{
@@ -212,6 +233,7 @@ function loadSDK(){const appId=$("appid").value.trim();if(!appId)return;
   if(document.getElementById("fb-sdk"))return;
   const t=document.createElement("script");t.id="fb-sdk";t.async=true;t.defer=true;t.src="https://connect.facebook.net/vi_VN/sdk.js";document.body.append(t)}
 loadSDK();$("adm").hidden=!q.has("admin");
+if($("appid").value.trim()){$("fbbox").open=true;$("manualbox").open=false}else{$("fbbox").open=false;$("manualbox").open=true}
 $("appid").oninput=()=>{const app=$("appid").value.trim();try{localStorage.setItem("fp_app",app)}catch(e){}if(/^\d+$/.test(app)){loadSDK();say("lmsg","Đã lưu ID ứng dụng. Bấm “Đăng nhập bằng Facebook” để tiếp tục.","ok")}};
 $("cfg").oninput=()=>{try{localStorage.setItem("fp_cfg",$("cfg").value.trim())}catch(e){}};
 $("share").onclick=async()=>{const app=$("appid").value.trim(),cfg=$("cfg").value.trim();
@@ -224,7 +246,7 @@ function pick(){const p=pages[$("pages").value];if(!p||busy)return;$("pid").valu
 $("pages").onchange=pick;
 $("login").onclick=()=>{
   if(location.protocol!=="https:")return say("lmsg","Cần mở công cụ bằng đường dẫn https để đăng nhập.","bad");
-  if(!$("appid").value.trim()){$("adm").hidden=false;$("adm").open=true;$("appid").focus();return say("lmsg","Chưa có ID ứng dụng Meta. Hãy nhập ID ứng dụng vào khung bên dưới (hoặc điền vào tệp config.js), rồi bấm lại.","bad")}
+  if(!$("appid").value.trim())return say("lmsg","Chức năng nút 1 chạm chỉ chạy khi trang web được gắn ID ứng dụng Meta trong config.js. Bạn hãy dùng mục Kết nối trực tiếp bằng mã truy cập ở trên.","bad");
   if(!window.FB)return say("lmsg","Đang tải kết nối Facebook hoặc trình duyệt đang chặn. Hãy đợi vài giây rồi bấm lại.","bad");
   const cfg=$("cfg").value.trim();
   FB.login(r=>{if(!r.authResponse)return say("lmsg","Bạn chưa hoàn tất đăng nhập.","bad");
