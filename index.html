@@ -1,29 +1,26 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lịch đăng bài Fanpage</title>
+<title>Công cụ lên lịch đăng bài</title>
 <meta name="description" content="Công cụ hỗ trợ kết nối Fanpage, soạn thảo, thêm ảnh hàng loạt và lên lịch đăng bài tự động lên Facebook.">
-<meta property="og:title" content="Lịch đăng bài Fanpage">
-<meta property="og:description" content="Kết nối trang, đưa bài vào, thêm ảnh, chọn giờ rồi gửi lịch lên Facebook nhanh chóng.">
+<meta property="og:title" content="Công cụ lên lịch đăng bài">
+<meta property="og:description" content="Công cụ hỗ trợ kết nối Fanpage, soạn thảo, thêm ảnh hàng loạt và lên lịch đăng bài tự động lên Facebook.">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
-:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#14233b;--mute:#5a6b82;--line:#d5dee9;--blue:#1a5fd0;--ok:#17734a;--bad:#b3261e;--head-bg:linear-gradient(135deg,#1549a6,#256ee8);--foot-bg:#dfe7f2;--foot-ink:#334661}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1724;--card:#182335;--ink:#e8eef7;--mute:#9fb0c6;--line:#2c3b52;--blue:#4d8df0;--ok:#5fd29b;--bad:#ff8a80;--head-bg:linear-gradient(135deg,#133a7d,#1e55b5);--foot-bg:#111a29;--foot-ink:#b4c3d8}}
+:root{color-scheme:light;--bg:#f4f7fb;--card:#ffffff;--ink:#16243d;--mute:#5a6b82;--line:#dbe4f0;--blue:#2563eb;--ok:#157f4e;--bad:#c62828;--head-bg:linear-gradient(135deg,#2563eb,#3b82f6);--foot-bg:#e6eef9;--foot-ink:#273b56}
 *{box-sizing:border-box}
 html,body{overflow-x:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Be Vietnam Pro",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
 .wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 20px}
-.site-header{background:var(--head-bg);color:#fff;padding:16px 0;box-shadow:0 2px 10px rgba(15,23,36,.10)}
+.site-header{background:var(--head-bg);color:#fff;padding:16px 0;box-shadow:0 2px 12px rgba(37,99,235,.16)}
 .header-inner{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
 .brand h1{font-size:24px;line-height:1.25;margin:0;color:#fff}
-.brand p{margin:3px 0 0;font-size:14px;color:rgba(255,255,255,.88)}
-.header-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.header-actions a.btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.38);color:#fff}
-.header-actions a.btn:hover{background:rgba(255,255,255,.24);border-color:#fff;color:#fff}
-.header-actions a.btn.main{background:#fff;border-color:#fff;color:#1549a6;font-weight:700}
-.header-actions a.btn.main:hover{background:#f2f6ff;color:#1549a6;filter:none}
-main.wrap{flex:1;padding:28px 20px 92px}
+.brand p{margin:4px 0 0;font-size:14px;line-height:1.45;color:rgba(255,255,255,.92);max-width:720px}
+.guide-bar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;box-shadow:0 1px 3px rgba(22,36,61,.04)}
+.guide-bar>span{font-size:14px;color:var(--mute);font-weight:500}
+.guide-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+main.wrap{flex:1;padding:24px 20px 92px}
 .setup-grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:stretch}
 .setup-grid>section{margin-top:0;height:100%}
 .posts-wrap{margin-top:16px}
@@ -35,45 +32,74 @@ main.wrap{flex:1;padding:28px 20px 92px}
 #list article textarea{overflow-y:hidden;resize:none}
 .posts-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 h1{font-size:26px;margin:0}h2{font-size:18px;margin:0 0 10px}p{color:var(--mute);margin:4px 0 10px}
-section,article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px}
+section,article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px;box-shadow:0 1px 3px rgba(22,36,61,.04)}
 input,textarea,button,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 11px;font-size:16px;max-width:100%;min-width:0}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:18px;height:18px;min-width:18px;padding:0;margin:0;border:1.5px solid #94a3b8;border-radius:5px;background:#fff;vertical-align:middle;display:inline-grid;place-items:center;cursor:pointer;flex:none}
+input[type=checkbox]:checked{background:var(--blue);border-color:var(--blue)}
+input[type=checkbox]:checked::after{content:"";width:10px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+input[type=checkbox]:disabled{opacity:.6;cursor:not-allowed}
 textarea,input[type=text],input[type=password]{width:100%}
 textarea{min-height:130px;resize:vertical;margin-bottom:8px}
-summary{cursor:pointer;margin-top:12px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}button{cursor:pointer;font-weight:500}
-button.main,a.btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+summary{cursor:pointer;margin-top:12px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+button,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-weight:500;font-size:14.5px;line-height:1.35;background:#e8effa;border:1px solid #bfd0ea;color:#19376d;border-radius:8px;padding:8px 13px;text-decoration:none;box-shadow:0 1px 2px rgba(22,36,61,.06);transition:background-color .15s,border-color .15s,color .15s}
+button:hover:not(:disabled),a.btn:hover{background:#dce7f8;border-color:var(--blue);color:var(--blue);text-decoration:none}
+button:active:not(:disabled),a.btn:active{transform:translateY(1px)}
+button:disabled{opacity:.6;cursor:not-allowed}
+button.main,a.btn.main{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.22)}
+button.main:hover:not(:disabled),a.btn.main:hover{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
 button.danger{background:var(--bad);border-color:var(--bad);color:#fff}
-a.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 12px;font-weight:500;font-size:14px;color:inherit;text-decoration:none;gap:6px;line-height:1.35}
-a.btn:hover{border-color:var(--blue);color:var(--blue);text-decoration:none}
-a.btn.main:hover{color:#fff;filter:brightness(1.06)}
+button.danger:hover:not(:disabled){background:#a81f1f;border-color:#a81f1f;color:#fff}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
-.row>label{max-width:100%;min-width:0;overflow-wrap:anywhere}
+.chk{display:inline-flex;align-items:flex-start;gap:8px;flex-wrap:nowrap;max-width:100%;min-width:0;cursor:pointer}
+.chk[hidden]{display:none}
+.chk>input[type=checkbox]{margin-top:3px}
+.chk>span{min-width:0;overflow-wrap:anywhere}
 .post-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .post-when,.post-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:8px;align-items:end}
+.post-when>label:not(.chk){display:inline-flex;align-items:center;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px;align-items:start}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
-.field>span{font-size:13.5px;color:var(--mute)}
+.field>span,.field>label{font-size:13.5px;color:var(--mute)}
 .field>input,.field>select{width:100%}
+.combo{position:relative}
+.combo-inp{position:relative;display:flex;align-items:center}
+.combo-inp input{padding-right:36px}
+.combo-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;border-radius:6px}
+.combo-btn:hover:not(:disabled){background:var(--bg);border-color:transparent;color:var(--blue)}
+.combo-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 28px rgba(22,36,61,.14);max-height:280px;overflow-y:auto;padding:6px}
+.combo-menu[hidden]{display:none}
+.combo-grp{font-size:12px;font-weight:700;color:var(--mute);padding:8px 8px 4px;text-transform:uppercase;letter-spacing:.02em}
+.combo-opt{width:100%;text-align:left;border:0;background:transparent;box-shadow:none;border-radius:7px;padding:7px 10px;font-size:14px;font-weight:400;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink)}
+.combo-opt:hover:not(:disabled){background:var(--bg);border-color:transparent;color:var(--blue)}
+.combo-opt.on{background:#eaf1ff;color:var(--blue);font-weight:500}
+.combo-foot{position:sticky;bottom:-6px;background:#fff;border-top:1px solid var(--line);padding:6px 4px 2px;margin-top:4px;display:flex;justify-content:flex-end}
+.combo-done{padding:4px 10px;font-size:13px;border-radius:6px}
+.manual-hours{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.manual-hours[hidden]{display:none}
+.manual-hours input,.manual-hours select{width:100%}
 .sep{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13.5px}
 .daylist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .dayrow{display:grid;grid-template-columns:minmax(150px,1fr) minmax(160px,1.4fr) auto auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .dayrow strong{font-size:14px}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.thumbs button{padding:0;width:84px;height:84px;overflow:hidden}
+.thumbs button{padding:0;width:84px;height:84px;overflow:hidden;background:var(--bg);border:1px solid var(--line);box-shadow:none}
 .thumbs img{width:100%;height:100%;object-fit:cover}
 .status{font-weight:500}.ok{color:var(--ok)}.bad{color:var(--bad)}
+p.status{margin:8px 0 0;line-height:1.45}
+p.status:empty{display:none}
 input[type=file]{display:block;width:100%;padding:5px 8px;font-size:14px}
-input[type=file]::file-selector-button{font:inherit;font-weight:500;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 11px;margin-right:10px;cursor:pointer}
-input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(--blue)}
-.site-footer{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--foot-bg);color:var(--foot-ink);border-top:1px solid var(--line);padding:11px 0 calc(11px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(15,23,36,.08)}
+input[type=file]::file-selector-button{font:inherit;font-weight:500;color:#19376d;background:#e8effa;border:1px solid #bfd0ea;border-radius:6px;padding:5px 11px;margin-right:10px;cursor:pointer}
+input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var(--blue);color:var(--blue)}
+.site-footer{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--foot-bg);color:var(--foot-ink);border-top:1px solid #cbd8eb;padding:11px 0 calc(11px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(22,36,61,.06)}
 .footer-inner{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--foot-ink)}
 .footer-links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
-.modal-back{position:fixed;inset:0;z-index:100;background:rgba(15,23,36,.58);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-back{position:fixed;inset:0;z-index:100;background:rgba(15,23,36,.48);display:flex;align-items:center;justify-content:center;padding:16px}
 .modal-back[hidden]{display:none}
-.modal{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.22)}
+.modal{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.18)}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .modal-head h3{margin:0;font-size:18px}
-.modal-x{width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:22px;line-height:1;border-radius:8px;background:var(--bg)}
+.modal-x{width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:22px;line-height:1;border-radius:8px}
 .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
 @media(min-width:980px){
   .setup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -82,39 +108,47 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 }
 @media(max-width:979px) and (min-width:601px){
   .wrap{max-width:780px;padding:0 16px}
-  main.wrap{padding:24px 16px 96px}
+  main.wrap{padding:20px 16px 96px}
   .header-inner{align-items:flex-start}
   .dayrow{grid-template-columns:1fr 1fr}
   .footer-inner{justify-content:center;text-align:center}
 }
 @media(max-width:600px){
   .wrap{padding:0 10px}
-  main.wrap{padding:20px 10px 104px}
+  main.wrap{padding:16px 10px 28px}
   .site-header{padding:12px 0}
   .brand h1{font-size:21px}
-  .header-actions{width:100%}
-  .header-actions a.btn{flex:1 1 100%}
+  .guide-bar{padding:12px}
+  .guide-actions{width:100%}
+  .guide-actions a.btn{flex:1 1 100%}
   section,article{padding:14px}
   .row,.post-foot,.post-when,.post-acts,.posts-actions{flex-direction:column;align-items:stretch}
+  .row>label:not(.chk),.post-when>label:not(.chk){display:flex;flex-direction:column;align-items:stretch;gap:4px}
   .grid,.dayrow{grid-template-columns:1fr}
   .row input:not([type=checkbox]):not([type=file]),.row select,.post-when input:not([type=checkbox]){display:block;width:100%!important}
   .row input[type=date],.row input[type=time],.post-when input[type=date],.post-when input[type=time],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
   button,a.btn{min-height:44px}
-  .footer-inner{justify-content:center;text-align:center;font-size:12.5px}
+  .combo-btn,.combo-done,.modal-x{min-height:0}
+  .combo-opt{min-height:38px}
+  .site-footer{position:static;box-shadow:none;padding:14px 0 calc(14px + env(safe-area-inset-bottom,0px))}
+  .footer-inner{flex-direction:column;justify-content:center;text-align:center;font-size:13px;gap:8px}
   .footer-links{justify-content:center}
 }
 </style></head><body>
 <header class="site-header"><div class="wrap header-inner">
   <div class="brand">
-    <h1>Lịch đăng bài Fanpage</h1>
-    <p>Kết nối trang, đưa bài vào, thêm ảnh, chọn giờ rồi gửi lịch lên Facebook.</p>
+    <h1>Công cụ lên lịch đăng bài</h1>
+    <p>Kết nối Fanpage, chuẩn bị nội dung và ảnh hàng loạt rồi tự động hẹn giờ đăng bài lên Facebook.</p>
   </div>
-  <nav class="header-actions" aria-label="Hướng dẫn">
-    <a class="btn main" href="huong-dan.pdf" target="_blank">Xem hướng dẫn có hình minh họa (PDF)</a>
-    <a class="btn" href="huong-dan.html" target="_blank">Xem trực tiếp trên web</a>
-  </nav>
 </div></header>
 <main class="wrap">
+<div class="guide-bar">
+  <span>Chưa quen thao tác? Xem hướng dẫn nhanh:</span>
+  <div class="guide-actions">
+    <a class="btn" href="huong-dan.pdf" target="_blank">Xem hướng dẫn có hình minh họa (PDF)</a>
+    <a class="btn" href="huong-dan.html" target="_blank">Xem trực tiếp trên web</a>
+  </div>
+</div>
 <div class="setup-grid">
 
 <section><h2>Kết nối Fanpage</h2>
@@ -123,15 +157,14 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 <div class="row"><input id="pid" type="text" placeholder="ID của trang (có thể để trống nếu dán Token tài khoản)"><input id="token" type="password" placeholder="Access Token (mã truy cập trang hoặc tài khoản)"></div>
 <div class="row"><button class="main" id="check">Kiểm tra &amp; kết nối</button><span id="conn" class="status"></span></div>
 <p>Lấy mã nhanh (hiệu lực 1–2 giờ) tại <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Facebook Graph API Explorer</a> (chọn quyền <code>pages_show_list</code>, <code>pages_manage_posts</code>), hoặc dùng mã <strong>System User</strong> trong <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Meta Business Suite</a> để không bị hết hạn. Mã không được lưu lại trên máy chủ.</p></details>
-<details id="fbbox"><summary>Đăng nhập 1 chạm bằng nút Facebook (khi đã gắn ID ứng dụng Meta)</summary>
+<details id="fbbox"><summary>Đăng nhập 1 chạm bằng Facebook</summary>
 <div class="row"><button class="main" id="login">Đăng nhập bằng Facebook</button><span id="lmsg" class="status"></span></div></details>
 <details id="adm" hidden><summary>Dành cho người quản lý công cụ</summary>
 <p>Nhập một lần, sau đó gửi đường dẫn chia sẻ cho người dùng (hoặc điền sẵn vào tệp <code>config.js</code>). <a href="huong-dan.html#quan-ly" target="_blank">Xem hướng dẫn cài đặt Meta App &amp; Cloudflare</a>.</p>
-<div class="row"><input id="appid" type="text" inputmode="numeric" placeholder="ID ứng dụng Meta"><input id="cfg" type="text" placeholder="Config ID (nếu dùng Login for Business)"><button id="share">Lưu và sao chép đường dẫn chia sẻ</button></div></details>
-<p class="sep"><a href="privacy.html" target="_blank">Chính sách quyền riêng tư</a></p></section>
+<div class="row"><input id="appid" type="text" inputmode="numeric" placeholder="ID ứng dụng Meta"><input id="cfg" type="text" placeholder="Config ID (nếu dùng Login for Business)"><button id="share">Lưu và sao chép đường dẫn chia sẻ</button></div></details></section>
 
-<section><h2>Đưa bài viết vào</h2>
-<textarea id="bulk" placeholder="Dán nhiều bài tại đây. Ngăn cách bằng dòng --- hoặc mở đầu mỗi bài bằng “Bài 1:”, “Bài 2:”…"></textarea>
+<section><h2>Thêm nội dung bài viết</h2>
+<textarea id="bulk" placeholder='Mở đầu mỗi bài bằng "Bài 1:", "Bài 2:"...'></textarea>
 <div class="row"><button class="main" id="split">Tách thành các bài</button><button id="add">Thêm bài trống</button></div>
 <div class="grid">
   <label class="field"><span>Hoặc chọn tệp .docx, .txt</span><input id="doc" type="file" accept=".docx,.txt"></label>
@@ -140,37 +173,47 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 <p id="imsg"></p></section>
 
 <section><h2>Biên tập thành bài mới</h2>
-<div class="grid">
-  <label class="field"><span>Dịp cần đăng</span><input id="occ" type="text" placeholder="Ví dụ: cuối tuần, Giáng sinh, Tết Dương lịch"></label>
-  <label class="field"><span>Gợi ý dịp</span><select id="occ-pick" aria-label="Gợi ý dịp"><option value="">-- Chọn để thêm dịp --</option></select></label>
+<div class="field">
+  <label for="occ">Dịp cần đăng</label>
+  <div class="combo" id="occ-combo">
+    <div class="combo-inp">
+      <input id="occ" type="text" autocomplete="off" placeholder="Bấm để chọn hoặc nhập dịp (ví dụ: cuối tuần, Giáng sinh...)">
+      <button type="button" class="combo-btn" id="occ-toggle" aria-label="Mở gợi ý dịp" aria-expanded="false">▾</button>
+    </div>
+    <div class="combo-menu" id="occ-menu" hidden></div>
+  </div>
 </div>
 <div class="row"><input id="req" type="text" placeholder="Yêu cầu biên tập, ví dụ: ngắn gọn, thân thiện, thêm lời mời liên hệ"></div>
 <div class="grid">
-  <label class="field"><span>Chọn công cụ AI</span><select id="aiprovider" aria-label="Chọn công cụ AI"><option value="gemini">Google Gemini (có bản miễn phí)</option><option value="openai">OpenAI (ChatGPT)</option><option value="claude">Anthropic (Claude)</option></select></label>
-  <label class="field"><span>Số bản mới cho mỗi bài</span><input id="nvar" type="number" min="1" max="5" value="2"></label>
+  <label class="field"><span>Chọn công cụ AI</span><select id="aiprovider" aria-label="Chọn công cụ AI"><option value="gemini">Google Gemini</option><option value="openai">OpenAI (ChatGPT)</option><option value="claude">Anthropic (Claude)</option></select></label>
+  <label class="field"><span>Số bản mới cho mỗi bài</span><input id="nvar" type="number" min="1" max="5" value="1"></label>
 </div>
 <div class="row">
   <button type="button" id="copy">Sao chép yêu cầu</button>
-  <a class="btn" id="open-ai" href="https://gemini.google.com/app" target="_blank" rel="noopener">Mở Gemini</a>
+  <a class="btn" id="open-ai" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Mở Gemini</a>
 </div>
 <details id="ai-api-box"><summary>Hoặc kết nối trực tiếp qua API trong công cụ</summary>
 <div class="row"><input id="key" type="password" placeholder="Dán khóa Gemini API"></div>
 <div class="row"><button type="button" class="main" id="auto">Tự động biên tập</button><a id="key-help" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khóa Gemini miễn phí tại Google AI Studio</a></div></details>
 <textarea id="result" placeholder="Kết quả biên tập hiện ở đây. Nếu dùng ChatGPT, Gemini hoặc Claude ở tab khác, dán câu trả lời vào ô này." style="margin-top:8px"></textarea>
-<button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
+<div class="row"><button type="button" id="addvar">Thêm các bản này vào danh sách</button></div>
+<p id="vmsg" class="status"></p></section>
 
 <section><h2>Xếp lịch theo thứ tự</h2>
 <div class="row" style="margin-top:0">
-  <label><input id="consecutive" type="checkbox"> <strong>Đăng các ngày liền kề nhau</strong> (mỗi ngày 1 bài, tự động chọn giờ vàng)</label>
+  <label class="chk"><input id="consecutive" type="checkbox"> <span><strong>Đăng các ngày liền kề nhau</strong> (mỗi ngày 1 bài, tự động chọn giờ vàng)</span></label>
 </div>
 <div class="grid">
   <label class="field"><span>Từ ngày</span><input id="start" type="date"></label>
-  <label class="field" data-seq><span>Các khung giờ</span><input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label>
+  <div class="field" data-seq>
+    <label for="hour-preset-pick">Các khung giờ</label>
+    <select id="hour-preset-pick" aria-label="Các khung giờ"></select>
+    <div id="hours-manual" class="manual-hours" hidden>
+      <input id="hours" type="text" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30" aria-label="Nhập khung giờ thủ công">
+      <select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ vàng --</option></select>
+    </div>
+  </div>
   <label class="field" data-seq><span>Cách nhau (ngày)</span><input id="gap" type="number" min="1" value="1"></label>
-</div>
-<div class="grid" data-seq>
-  <label class="field"><span>Gợi ý nhanh</span><select id="hour-preset-pick" aria-label="Gợi ý nhanh khung giờ"><option value="">-- Chọn bộ khung giờ --</option></select></label>
-  <label class="field"><span>Thêm/bớt giờ vàng</span><select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ --</option></select></label>
 </div>
 <div class="row"><button type="button" class="main" id="plan">Xếp lịch</button></div>
 <details id="days-box" class="sep">
@@ -185,7 +228,7 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 
 <section class="posts-wrap">
   <div class="posts-head"><h2>Danh sách bài viết <span id="post-count"></span></h2></div>
-  <p id="empty-list">Chưa có bài viết nào. Dán nội dung vào mục “Đưa bài viết vào” hoặc bấm “Thêm bài trống”.</p>
+  <p id="empty-list">Chưa có bài viết nào. Dán nội dung vào mục “Thêm nội dung bài viết” hoặc bấm “Thêm bài trống”.</p>
   <div id="list"></div>
   <div class="posts-actions">
     <button type="button" class="main" id="send">Gửi lịch lên Facebook</button>
@@ -195,7 +238,7 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 </section>
 </main>
 <footer class="site-footer"><div class="wrap footer-inner">
-  <strong>Lịch đăng bài Fanpage</strong>
+  <strong>Công cụ lên lịch đăng bài</strong>
   <div class="footer-links">
     <a href="huong-dan.pdf" target="_blank">Hướng dẫn (PDF)</a>
     <a href="huong-dan.html" target="_blank">Hướng dẫn trên web</a>
@@ -265,8 +308,8 @@ function render(){
   posts.forEach((p,i)=>{
     const a=document.createElement("article");
     a.innerHTML=`<h2>Bài ${i+1}</h2><textarea aria-label="Nội dung"></textarea>
-    <div class="row"><label data-l="draft"><input type="checkbox" data-k="ok"> Đã duyệt bản nháp này</label><label><input type="checkbox" data-k="ref"> Chỉ làm tư liệu cho AI, không đăng</label></div><div class="thumbs"></div><div class="row"><label>Thêm ảnh <input type="file" data-f="files" accept="image/*" multiple></label></div>
-    <div class="post-foot"><div class="post-when"><label>Ngày đăng <input type="date" data-f="date"></label><label>Giờ đăng <input type="time" data-f="time" list="golden-hours"></label><label><input type="checkbox" data-f="now"> Đăng ngay</label></div>
+    <div class="row"><label class="chk" data-l="draft"><input type="checkbox" data-k="ok"><span>Đã duyệt bản nháp này</span></label><label class="chk"><input type="checkbox" data-k="ref"><span>Chỉ làm tư liệu cho AI, không đăng</span></label></div><div class="thumbs"></div><label class="field" style="margin-top:8px"><span>Thêm ảnh</span><input type="file" data-f="files" accept="image/*" multiple></label>
+    <div class="post-foot"><div class="post-when"><label>Ngày đăng <input type="date" data-f="date"></label><label>Giờ đăng <input type="time" data-f="time" list="golden-hours"></label><label class="chk"><input type="checkbox" data-f="now"><span>Đăng ngay</span></label></div>
     <div class="post-acts"><button type="button" data-a="up">Lên trên</button><button type="button" data-a="del">Xóa bài</button></div></div><div class="status"></div>`;
     const h2=a.querySelector("h2"),t=a.querySelector("textarea"),f=a.querySelector("[data-f=files]"),
       dateInp=a.querySelector("[data-f=date]"),timeInp=a.querySelector("[data-f=time]"),nowInp=a.querySelector("[data-f=now]"),
@@ -365,10 +408,14 @@ const AI_TOOLS={
   openai:{name:"ChatGPT",url:q=>q.length<=3500?`https://chatgpt.com/?q=${encodeURIComponent(q)}`:"https://chatgpt.com/",ph:"Dán khóa OpenAI API (sk-...)",help:"https://platform.openai.com/api-keys",helpTxt:"Lấy khóa OpenAI API"},
   claude:{name:"Claude",url:q=>q.length<=3500?`https://claude.ai/new?q=${encodeURIComponent(q)}`:"https://claude.ai/new",ph:"Dán khóa Claude API (sk-ant-...)",help:"https://console.anthropic.com/settings/keys",helpTxt:"Lấy khóa Claude API"}
 };
-$("open-ai").onclick=e=>{
+$("open-ai").onclick=()=>{
   const q=prompt_(),tool=AI_TOOLS[$("aiprovider").value]||AI_TOOLS.gemini;
-  if(!q){e.preventDefault();return say("vmsg","Hãy thêm bài gốc trước.","bad")}
-  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(q).catch(()=>{});
+  if(!q){
+    $("open-ai").href=tool.url("");
+    say("vmsg",`Đã mở ${tool.name}. Thêm bài gốc trước nếu muốn tự động tạo yêu cầu biên tập.`,"");
+    return;
+  }
+  try{if(navigator.clipboard?.writeText)navigator.clipboard.writeText(q).catch(()=>{})}catch(e){}
   $("open-ai").href=tool.url(q);
   say("vmsg",`Đã sao chép yêu cầu và mở ${tool.name}. Nếu chưa tự điền, hãy bấm Dán (Ctrl+V), rồi chép câu trả lời về ô dưới.`,"ok");
 };
@@ -635,31 +682,74 @@ const occGroups=[
   ["Theo tuần",["Đầu tuần","Cuối tuần"]],
   ["Theo thời gian trong năm",["Tết Dương lịch (1/1)","Tết Nguyên đán","Valentine (14/2)","Quốc tế Phụ nữ (8/3)","Giỗ Tổ Hùng Vương (10/3 ÂL)","Lễ 30/4 - 1/5","Quốc tế Thiếu nhi (1/6)","Vu Lan (Rằm tháng 7 ÂL)","Quốc khánh (2/9)","Trung thu (15/8 ÂL)","Phụ nữ Việt Nam (20/10)","Nhà giáo Việt Nam (20/11)","Black Friday","Ngày đôi (9/9, 10/10, 11/11, 12/12)","Giáng sinh (24-25/12)"]]
 ];
-occGroups.forEach(([grp,items])=>{const og=document.createElement("optgroup");og.label=grp;
-  items.forEach(v=>og.append(new Option(v,v)));$("occ-pick").append(og)});
-function syncOcc(){const cur=$("occ").value.split(",").map(x=>x.trim().toLowerCase());
-  [...$("occ-pick").querySelectorAll("option")].forEach(o=>{if(o.value)o.textContent=(cur.includes(o.value.toLowerCase())?"✓ ":"")+o.value})}
-$("occ-pick").onchange=()=>{const v=$("occ-pick").value;if(!v)return;
-  const cur=$("occ").value.split(",").map(x=>x.trim()).filter(Boolean);const idx=cur.findIndex(x=>x.toLowerCase()===v.toLowerCase());
-  if(idx>=0)cur.splice(idx,1);else cur.push(v);$("occ").value=cur.join(", ");$("occ-pick").value="";syncOcc()};
-$("occ").addEventListener("input",syncOcc);syncOcc();
+const occMenu=$("occ-menu"),occToggle=$("occ-toggle");
+function buildOccMenu(){
+  occMenu.textContent="";
+  const cur=$("occ").value.split(",").map(x=>x.trim().toLowerCase());
+  occGroups.forEach(([grp,items])=>{
+    const g=document.createElement("div");g.className="combo-grp";g.textContent=grp;occMenu.append(g);
+    items.forEach(v=>{
+      const on=cur.includes(v.toLowerCase());
+      const btn=document.createElement("button");btn.type="button";btn.className="combo-opt"+(on?" on":"");
+      const lbl=document.createElement("span");lbl.textContent=v;
+      const chk=document.createElement("span");chk.textContent=on?"✓":"";
+      btn.append(lbl,chk);
+      btn.onclick=()=>{
+        const list=$("occ").value.split(",").map(x=>x.trim()).filter(Boolean);
+        const idx=list.findIndex(x=>x.toLowerCase()===v.toLowerCase());
+        if(idx>=0)list.splice(idx,1);else list.push(v);
+        $("occ").value=list.join(", ");
+        buildOccMenu();
+      };
+      occMenu.append(btn);
+    });
+  });
+  const foot=document.createElement("div");foot.className="combo-foot";
+  const done=document.createElement("button");done.type="button";done.className="combo-done main";done.textContent="Xong";
+  done.onclick=()=>setOccOpen(false);
+  foot.append(done);occMenu.append(foot);
+}
+function setOccOpen(open){
+  if(open)buildOccMenu();
+  occMenu.hidden=!open;
+  occToggle.setAttribute("aria-expanded",open?"true":"false");
+}
+$("occ").addEventListener("focus",()=>setOccOpen(true));
+$("occ").addEventListener("click",()=>setOccOpen(true));
+$("occ").addEventListener("input",()=>{if(!occMenu.hidden)buildOccMenu()});
+occToggle.onclick=()=>setOccOpen(occMenu.hidden);
+document.addEventListener("click",e=>{if(!e.target.closest("#occ-combo"))setOccOpen(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!occMenu.hidden)setOccOpen(false)});
 
 const hourPresets=[["Sáng & Tối","08:00, 19:30"],["Sáng - Trưa - Tối","08:00, 12:00, 20:00"],["Trưa & Tối muộn","11:30, 20:30"],["Chỉ buổi tối","19:30"]];
 hourPresets.forEach(([label,val])=>$("hour-preset-pick").add(new Option(`${label} (${val})`,val)));
+$("hour-preset-pick").add(new Option("Nhập thủ công","__manual__"));
 ALL_GOLDEN_SORTED.forEach(h=>{
   $("hour-item-pick").add(new Option(h,h));
   const opt=document.createElement("option");opt.value=h;$("golden-hours").append(opt);
 });
-function syncHours(){
+function syncHours(forceManual=false){
   const cur=parseHours($("hours").value),raw=cur.join(", ");
-  const match=hourPresets.find(([,val])=>val===raw);$("hour-preset-pick").value=match?match[1]:"";
+  const match=hourPresets.find(([,val])=>val===raw);
+  const manual=forceManual||!match;
+  $("hour-preset-pick").value=manual?"__manual__":match[1];
+  $("hours-manual").hidden=!manual;
   [...$("hour-item-pick").options].forEach(o=>{if(o.value)o.textContent=(cur.includes(o.value)?"✓ ":"")+o.value});
 }
-$("hour-preset-pick").onchange=()=>{const v=$("hour-preset-pick").value;if(!v)return;$("hours").value=v;syncHours()};
+$("hour-preset-pick").onchange=()=>{
+  const v=$("hour-preset-pick").value;
+  if(v==="__manual__"){
+    syncHours(true);
+    $("hours").focus();
+    return;
+  }
+  $("hours").value=v;
+  syncHours(false);
+};
 $("hour-item-pick").onchange=()=>{
   const h=$("hour-item-pick").value;if(!h)return;
   const cur=parseHours($("hours").value),i=cur.indexOf(h);if(i>=0)cur.splice(i,1);else cur.push(h);
-  $("hours").value=cur.sort().join(", ");$("hour-item-pick").value="";syncHours();
+  $("hours").value=cur.sort().join(", ");$("hour-item-pick").value="";syncHours(true);
 };
-$("hours").addEventListener("input",syncHours);syncHours();
+$("hours").addEventListener("input",()=>syncHours(true));syncHours(false);
 </script></body></html>
