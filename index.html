@@ -18,10 +18,15 @@ section,article{background:var(--card);border:1px solid var(--line);border-radiu
 input,textarea,button,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 11px}
 textarea,input[type=text],input[type=password]{width:100%}
 textarea{min-height:130px;resize:vertical;margin-bottom:8px}
-summary{cursor:pointer;margin-top:12px}a{color:var(--blue)}button{cursor:pointer;font-weight:500}
+summary{cursor:pointer;margin-top:12px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}button{cursor:pointer;font-weight:500}
 button.main{background:var(--blue);border-color:var(--blue);color:#fff}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px;align-items:end}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field>span{font-size:13.5px;color:var(--mute)}
+.field>input,.field>select{width:100%}
+.sep{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .thumbs button{padding:0;width:84px;height:84px;overflow:hidden}
 .thumbs img{width:100%;height:100%;object-fit:cover}
@@ -30,12 +35,15 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:
 html,body{overflow-x:hidden}
 input,textarea,select{font-size:16px;max-width:100%;min-width:0}
 .row>label{max-width:100%;min-width:0;overflow-wrap:anywhere}
-input[type=file]{display:block;width:100%}
+input[type=file]{display:block;width:100%;padding:5px 8px;font-size:14px}
+input[type=file]::file-selector-button{font:inherit;font-weight:500;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 11px;margin-right:10px;cursor:pointer}
+input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(--blue)}
 @media(max-width:600px){
 main{padding:16px 10px 170px}section,article{padding:14px}h1{font-size:23px}
 .row{flex-direction:column;align-items:stretch}
-.row input:not([type=checkbox]):not([type=file]){display:block;width:100%!important}
-.row input[type=date],.row input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:44px}
+.grid{grid-template-columns:1fr}
+.row input:not([type=checkbox]):not([type=file]),.row select{display:block;width:100%!important}
+.row input[type=date],.row input[type=datetime-local],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
 button{min-height:44px}
 footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 }
@@ -54,17 +62,22 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 <details id="adm" hidden><summary>Dành cho người quản lý công cụ</summary>
 <p>Nhập một lần, sau đó gửi đường dẫn chia sẻ cho người dùng (hoặc điền sẵn vào tệp <code>config.js</code>). <a href="huong-dan.html#quan-ly" target="_blank">Xem hướng dẫn cài đặt Meta App &amp; Cloudflare</a>.</p>
 <div class="row"><input id="appid" type="text" inputmode="numeric" placeholder="ID ứng dụng Meta"><input id="cfg" type="text" placeholder="Config ID (nếu dùng Login for Business)"><button id="share">Lưu và sao chép đường dẫn chia sẻ</button></div></details>
-<p><a href="privacy.html" target="_blank">Chính sách quyền riêng tư</a></p></section>
+<p class="sep"><a href="privacy.html" target="_blank">Chính sách quyền riêng tư</a></p></section>
 
 <section><h2>Đưa bài viết vào</h2>
 <textarea id="bulk" placeholder="Dán nhiều bài tại đây. Ngăn cách bằng dòng --- hoặc mở đầu mỗi bài bằng “Bài 1:”, “Bài 2:”…"></textarea>
-<div class="row"><button class="main" id="split">Tách thành các bài</button><label>Hoặc chọn tệp .docx, .txt <input id="doc" type="file" accept=".docx,.txt"></label><button id="add">Thêm bài trống</button></div>
-<div class="row"><label>Chia ảnh hàng loạt (tên tệp bắt đầu bằng số bài, ví dụ 1_a.jpg, 2_b.jpg) <input id="allimg" type="file" accept="image/*" multiple></label></div>
+<div class="row"><button class="main" id="split">Tách thành các bài</button><button id="add">Thêm bài trống</button></div>
+<div class="grid">
+  <label class="field"><span>Hoặc chọn tệp .docx, .txt</span><input id="doc" type="file" accept=".docx,.txt"></label>
+  <label class="field"><span>Chia ảnh hàng loạt (ví dụ 1_a.jpg, 2_b.jpg)</span><input id="allimg" type="file" accept="image/*" multiple></label>
+</div>
 <p id="imsg"></p></section>
 
 <section><h2>Biên tập thành bài mới</h2>
-<input id="occ" type="text" placeholder="Dịp cần đăng, ví dụ: cuối tuần, Giáng sinh, Tết Dương lịch">
-<div class="row"><label>Gợi ý dịp <select id="occ-pick" aria-label="Gợi ý dịp"><option value="">-- Chọn để thêm dịp --</option></select></label></div>
+<div class="grid">
+  <label class="field"><span>Dịp cần đăng</span><input id="occ" type="text" placeholder="Ví dụ: cuối tuần, Giáng sinh, Tết Dương lịch"></label>
+  <label class="field"><span>Gợi ý dịp</span><select id="occ-pick" aria-label="Gợi ý dịp"><option value="">-- Chọn để thêm dịp --</option></select></label>
+</div>
 <div class="row"><input id="req" type="text" placeholder="Yêu cầu biên tập, ví dụ: ngắn gọn, thân thiện, thêm lời mời liên hệ"></div>
 <div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label><button id="copy">Sao chép yêu cầu</button></div>
 <details><summary>Nâng cao: tự động biên tập bằng khóa API (có tính phí)</summary><div class="row"><input id="key" type="password" placeholder="Khóa Claude API (không bắt buộc, có tính phí)"><button id="auto">Tự động biên tập</button></div></details>
@@ -72,8 +85,16 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 <button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
 
 <section><h2>Xếp lịch theo thứ tự</h2>
-<div class="row"><label>Từ ngày <input id="start" type="date"></label><label>Các khung giờ <input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label><label>Cách nhau (ngày) <input id="gap" type="number" min="1" value="1" style="width:75px"></label><button id="plan">Xếp lịch</button></div>
-<div class="row"><label>Gợi ý nhanh <select id="hour-preset-pick" aria-label="Gợi ý nhanh khung giờ"><option value="">-- Chọn bộ khung giờ --</option></select></label><label>Thêm/bớt giờ vàng <select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ --</option></select></label></div>
+<div class="grid">
+  <label class="field"><span>Từ ngày</span><input id="start" type="date"></label>
+  <label class="field"><span>Các khung giờ</span><input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label>
+  <label class="field"><span>Cách nhau (ngày)</span><input id="gap" type="number" min="1" value="1"></label>
+</div>
+<div class="grid">
+  <label class="field"><span>Gợi ý nhanh</span><select id="hour-preset-pick" aria-label="Gợi ý nhanh khung giờ"><option value="">-- Chọn bộ khung giờ --</option></select></label>
+  <label class="field"><span>Thêm/bớt giờ vàng</span><select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ --</option></select></label>
+</div>
+<div class="row"><button class="main" id="plan">Xếp lịch</button></div>
 <p id="pmsg">Facebook chỉ nhận lịch từ 10 phút đến khoảng 29 ngày tới. Bài xa hơn hãy gửi ở đợt sau.</p></section>
 
 <div id="list"></div>
