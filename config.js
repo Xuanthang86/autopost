@@ -1,2 +1,2 @@
-// Điền ID ứng dụng Meta vào giữa hai dấu nháy, rồi tải lại trang web lên Cloudflare
-window.CAUHINH = { app: "", cfg: "" };
+// Điền ID ứng dụng Meta (và Config ID / email hỗ trợ nếu có) vào giữa hai dấu nháy, rồi tải bộ file lên Cloudflare Pages.
+window.CAUHINH = { app: "", cfg: "", email: "" };

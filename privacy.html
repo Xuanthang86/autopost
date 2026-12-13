@@ -1,10 +1,57 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chính sách quyền riêng tư</title>
-<body style="font:16px/1.7 system-ui,sans-serif;max-width:680px;margin:auto;padding:20px">
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chính sách quyền riêng tư — Lịch đăng bài Fanpage</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#14233b;--mute:#5a6b82;--line:#d5dee9;--blue:#1a5fd0}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1724;--card:#182335;--ink:#e8eef7;--mute:#9fb0c6;--line:#2c3b52;--blue:#4d8df0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 "Be Vietnam Pro",system-ui,sans-serif}
+main{max-width:740px;margin:24px auto;padding:0 16px 48px}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px}
+h1{font-size:24px;margin:0 0 12px}
+h2{font-size:18px;margin:20px 0 8px}
+p,li{color:var(--ink)}
+.mute{color:var(--mute)}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<article>
 <h1>Chính sách quyền riêng tư</h1>
-<p>Công cụ “Lịch đăng bài Fanpage” chạy trong trình duyệt của bạn và không có máy chủ lưu dữ liệu riêng.</p>
-<p>Khi đăng nhập Facebook, công cụ nhận danh sách trang bạn cho phép và mã truy cập của các trang đó để đăng hoặc lên lịch bài theo lệnh của bạn. Công cụ không lưu mã truy cập. Nội dung và ảnh được gửi thẳng tới Facebook.</p>
-<p>Nội dung bài, giờ đăng và trạng thái được lưu trong trình duyệt của bạn. Nếu bạn dùng “Tự động biên tập”, phần chữ được gửi tới Anthropic bằng khóa API của bạn.</p>
-<p>Facebook và nơi đặt trang web có thể ghi nhận dữ liệu truy cập theo chính sách của họ.</p>
-<h2>Xóa dữ liệu</h2>
-<p>Xóa dữ liệu trang web này trong cài đặt trình duyệt. Gỡ quyền của ứng dụng trong phần cài đặt tích hợp của tài khoản Facebook. Cần hỗ trợ, liên hệ: [email liên hệ của bạn].</p>
-</body></html>
+<p class="mute">Áp dụng cho công cụ <strong>Lịch đăng bài Fanpage</strong>.</p>
+
+<h2>1. Dữ liệu công cụ tiếp nhận và xử lý</h2>
+<p>Công cụ “Lịch đăng bài Fanpage” chạy trực tiếp trong trình duyệt của bạn và không có máy chủ lưu trữ dữ liệu bài viết hay tài khoản riêng.</p>
+<p>Khi bạn bấm “Đăng nhập bằng Facebook” và cấp quyền, công cụ nhận danh sách Fanpage bạn chọn quản lý cùng mã truy cập trang (Page access token) để thực hiện lệnh đăng bài hoặc lên lịch đăng bài theo đúng thao tác của bạn. Công cụ không lưu mã truy cập sau khi bạn đóng trang; nội dung và hình ảnh được trình duyệt gửi trực tiếp tới hệ thống Facebook Graph API.</p>
+<p>Nội dung bài viết nháp, giờ hẹn đăng và trạng thái bài được lưu tạm trong bộ nhớ trình duyệt (<code>localStorage</code>) trên chính thiết bị của bạn để tránh mất dữ liệu khi tải lại trang. Nếu bạn sử dụng tính năng “Tự động biên tập”, phần văn bản bạn chọn sẽ được gửi tới API của Anthropic bằng khóa API do chính bạn nhập.</p>
+<p>Facebook (Meta) và nhà cung cấp hạ tầng lưu trữ trang web (ví dụ Cloudflare) có thể ghi nhận nhật ký truy cập kỹ thuật theo chính sách quyền riêng tư riêng của họ.</p>
+
+<h2>2. Hướng dẫn xóa dữ liệu</h2>
+<p>Bạn có thể xóa toàn bộ dữ liệu đã lưu bất kỳ lúc nào bằng các bước sau:</p>
+<ul>
+<li>Xóa dữ liệu trang web (Site Data / <code>localStorage</code>) trong phần cài đặt của trình duyệt đang sử dụng.</li>
+<li>Thu hồi quyền truy cập của ứng dụng trong phần <strong>Cài đặt &amp; quyền riêng tư &rarr; Cài đặt &rarr; Tích hợp doanh nghiệp (hoặc Ứng dụng và trang web)</strong> trên tài khoản Facebook của bạn.</li>
+</ul>
+<p id="contact-line">Nếu cần hỗ trợ về quyền riêng tư hoặc xóa dữ liệu, vui lòng liên hệ quản trị viên của trang web này.</p>
+<p><a href="./">Quay lại công cụ Lịch đăng bài Fanpage</a></p>
+</article>
+</main>
+<script src="config.js"></script>
+<script>
+const email = window.CAUHINH && window.CAUHINH.email ? String(window.CAUHINH.email).trim() : "";
+if (email) {
+  const el = document.getElementById("contact-line");
+  el.textContent = "Nếu cần hỗ trợ về quyền riêng tư hoặc xóa dữ liệu, vui lòng liên hệ: ";
+  const a = document.createElement("a");
+  a.href = "mailto:" + email;
+  a.textContent = email;
+  el.append(a, ".");
+}
+</script>
+</body>
+</html>

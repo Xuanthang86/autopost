@@ -2,6 +2,9 @@
 <html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lịch đăng bài Fanpage</title>
+<meta name="description" content="Công cụ hỗ trợ kết nối Fanpage, soạn thảo, thêm ảnh hàng loạt và lên lịch đăng bài tự động lên Facebook.">
+<meta property="og:title" content="Lịch đăng bài Fanpage">
+<meta property="og:description" content="Kết nối trang, đưa bài vào, thêm ảnh, chọn giờ rồi gửi lịch lên Facebook nhanh chóng.">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
@@ -22,6 +25,10 @@ button.main{background:var(--blue);border-color:var(--blue);color:#fff}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .thumbs button{padding:0;width:84px;height:84px;overflow:hidden}
 .thumbs img{width:100%;height:100%;object-fit:cover}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.chips span{font-size:13px;color:var(--mute)}
+button.chip{padding:4px 10px;font-size:13px;border-radius:999px;background:var(--bg);font-weight:400}
+button.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .status{font-weight:500}.ok{color:var(--ok)}.bad{color:var(--bad)}
 footer{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap}
 html,body{overflow-x:hidden}
@@ -34,10 +41,11 @@ main{padding:16px 10px 170px}section,article{padding:14px}h1{font-size:23px}
 .row input:not([type=checkbox]):not([type=file]){display:block;width:100%!important}
 .row input[type=date],.row input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:44px}
 button{min-height:44px}
+button.chip{min-height:34px}
 footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 }
 </style></head><body><main>
-<h1>Lịch đăng bài Fanpage</h1><p><a href="huong-dan.pdf" target="_blank">Xem hướng dẫn sử dụng có hình minh họa (PDF)</a></p>
+<h1>Lịch đăng bài Fanpage</h1><p><a href="huong-dan.pdf" target="_blank">Xem hướng dẫn sử dụng có hình minh họa (PDF)</a> · <a href="huong-dan.html" target="_blank">Xem trực tiếp trên web</a></p>
 <p>Kết nối trang, đưa bài vào, thêm ảnh, chọn giờ rồi gửi lịch lên Facebook.</p>
 
 <section><h2>Kết nối Fanpage</h2>
@@ -47,7 +55,7 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 <div class="row"><button id="check">Kiểm tra kết nối</button><span id="conn" class="status"></span></div>
 <p>Mã truy cập không được lưu lại. Mỗi lần mở công cụ bạn dán lại.</p></details>
 <details id="adm" hidden><summary>Dành cho người quản lý công cụ</summary>
-<p>Nhập một lần, sau đó gửi đường dẫn chia sẻ cho người dùng.</p>
+<p>Nhập một lần, sau đó gửi đường dẫn chia sẻ cho người dùng (hoặc điền sẵn vào tệp <code>config.js</code>). <a href="huong-dan.html#quan-ly" target="_blank">Xem hướng dẫn cài đặt Meta App &amp; Cloudflare</a>.</p>
 <div class="row"><input id="appid" type="text" inputmode="numeric" placeholder="ID ứng dụng Meta"><input id="cfg" type="text" placeholder="Config ID (nếu dùng Login for Business)"><button id="share">Lưu và sao chép đường dẫn chia sẻ</button></div></details>
 <p><a href="privacy.html" target="_blank">Chính sách quyền riêng tư</a></p></section>
 
@@ -59,6 +67,7 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 
 <section><h2>Biên tập thành bài mới</h2>
 <input id="occ" type="text" placeholder="Dịp cần đăng, ví dụ: cuối tuần, Giáng sinh, Tết Dương lịch">
+<div class="chips" id="occ-chips"><span>Gợi ý dịp Việt Nam:</span></div>
 <div class="row"><input id="req" type="text" placeholder="Yêu cầu biên tập, ví dụ: ngắn gọn, thân thiện, thêm lời mời liên hệ"></div>
 <div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label><button id="copy">Sao chép yêu cầu để dán vào Claude</button></div>
 <details><summary>Nâng cao: tự động biên tập bằng khóa API (có tính phí)</summary><div class="row"><input id="key" type="password" placeholder="Khóa Claude API (không bắt buộc, có tính phí)"><button id="auto">Tự động biên tập</button></div></details>
@@ -66,7 +75,9 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 <button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
 
 <section><h2>Xếp lịch theo thứ tự</h2>
-<div class="row"><label>Từ ngày <input id="start" type="date"></label><label>Các khung giờ <input id="hours" value="08:00, 19:30"></label><label>Cách nhau (ngày) <input id="gap" type="number" min="1" value="1" style="width:75px"></label><button id="plan">Xếp lịch</button></div>
+<div class="row"><label>Từ ngày <input id="start" type="date"></label><label>Các khung giờ <input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label><label>Cách nhau (ngày) <input id="gap" type="number" min="1" value="1" style="width:75px"></label><button id="plan">Xếp lịch</button></div>
+<div class="chips" id="hour-presets"><span>Gợi ý nhanh:</span></div>
+<div class="chips" id="hour-chips"><span>Thêm/bớt giờ vàng:</span></div>
 <p id="pmsg">Facebook chỉ nhận lịch từ 10 phút đến khoảng 29 ngày tới. Bài xa hơn hãy gửi ở đợt sau.</p></section>
 
 <div id="list"></div>
@@ -153,9 +164,9 @@ $("addvar").onclick=()=>{let n=0;
 const local=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
 $("plan").onclick=()=>{const hs=$("hours").value.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0")).sort();
   if(!$("start").value||!hs.length)return say("pmsg","Hãy chọn ngày và nhập giờ dạng 08:00.","bad");
-  let k=0,day=new Date($("start").value+"T00:00");const min=Date.now()+15*6e4,gap=Math.max(1,+$("gap").value|0);
+  let k=0,g=0,day=new Date($("start").value+"T00:00");const min=Date.now()+15*6e4,gap=Math.max(1,+$("gap").value|0);
   const todo=posts.filter(p=>!p.done&&!p.now&&!p.ref);
-  while(k<todo.length){for(const h of hs){const d=new Date(local(day).slice(0,11)+h);if(d>min&&k<todo.length)todo[k++].time=local(d)}day.setDate(day.getDate()+gap)}
+  while(k<todo.length&&g++<1000){for(const h of hs){const d=new Date(local(day).slice(0,11)+h);if(d>min&&k<todo.length)todo[k++].time=local(d)}day.setDate(day.getDate()+gap)}
   render();say("pmsg",`Đã xếp ${k} bài. Bạn vẫn sửa được giờ của từng bài.`,"ok")};
 
 async function fb(path,data){
@@ -198,8 +209,11 @@ for(const [el,k] of [["appid","app"],["cfg","cfg"]]){let v=q.get(k)||window.CAUH
 function loadSDK(){const appId=$("appid").value.trim();if(!appId)return;
   if(window.FB)return FB.init({appId,version:"v26.0"});
   window.fbAsyncInit=()=>FB.init({appId,version:"v26.0"});
-  const t=document.createElement("script");t.src="https://connect.facebook.net/vi_VN/sdk.js";document.body.append(t)}
+  if(document.getElementById("fb-sdk"))return;
+  const t=document.createElement("script");t.id="fb-sdk";t.async=true;t.defer=true;t.src="https://connect.facebook.net/vi_VN/sdk.js";document.body.append(t)}
 loadSDK();$("adm").hidden=!q.has("admin");
+$("appid").oninput=()=>{const app=$("appid").value.trim();try{localStorage.setItem("fp_app",app)}catch(e){}if(/^\d+$/.test(app)){loadSDK();say("lmsg","Đã lưu ID ứng dụng. Bấm “Đăng nhập bằng Facebook” để tiếp tục.","ok")}};
+$("cfg").oninput=()=>{try{localStorage.setItem("fp_cfg",$("cfg").value.trim())}catch(e){}};
 $("share").onclick=async()=>{const app=$("appid").value.trim(),cfg=$("cfg").value.trim();
   if(!/^\d+$/.test(app))return say("lmsg","ID ứng dụng chỉ gồm chữ số.","bad");
   const link=location.origin+location.pathname+"?"+new URLSearchParams(cfg?{app,cfg}:{app});
@@ -210,11 +224,34 @@ function pick(){const p=pages[$("pages").value];if(!p||busy)return;$("pid").valu
 $("pages").onchange=pick;
 $("login").onclick=()=>{
   if(location.protocol!=="https:")return say("lmsg","Cần mở công cụ bằng đường dẫn https để đăng nhập.","bad");
-  if(!window.FB||!$("appid").value)return say("lmsg","Chưa sẵn sàng. Người quản lý cần nhập ID ứng dụng, rồi thử lại.","bad");
+  if(!$("appid").value.trim()){$("adm").hidden=false;$("adm").open=true;$("appid").focus();return say("lmsg","Chưa có ID ứng dụng Meta. Hãy nhập ID ứng dụng vào khung bên dưới (hoặc điền vào tệp config.js), rồi bấm lại.","bad")}
+  if(!window.FB)return say("lmsg","Đang tải kết nối Facebook hoặc trình duyệt đang chặn. Hãy đợi vài giây rồi bấm lại.","bad");
   const cfg=$("cfg").value.trim();
   FB.login(r=>{if(!r.authResponse)return say("lmsg","Bạn chưa hoàn tất đăng nhập.","bad");
     FB.api("/me/accounts",{fields:"id,name,access_token",limit:100},res=>{
+      if(!res||res.error)return say("lmsg","Lỗi lấy danh sách trang: "+(res?.error?.message||"không kết nối được"),"bad");
       pages=res.data||[];if(!pages.length)return say("lmsg","Không thấy trang nào. Hãy đăng nhập lại và chọn trang bạn quản lý.","bad");
       $("pages").textContent="";pages.forEach((p,i)=>$("pages").add(new Option(p.name,i)));$("pages").hidden=false;pick()})
   },cfg?{config_id:cfg}:{scope:"pages_show_list,pages_read_engagement,pages_manage_posts"})};
+
+const occList=["Đầu tuần","Cuối tuần","Tết Dương lịch (1/1)","Tết Nguyên đán","Valentine (14/2)","Quốc tế Phụ nữ (8/3)","Giỗ Tổ Hùng Vương (10/3 ÂL)","Lễ 30/4 - 1/5","Quốc tế Thiếu nhi (1/6)","Vu Lan (Rằm tháng 7)","Quốc khánh (2/9)","Trung thu (15/8 ÂL)","Phụ nữ Việt Nam (20/10)","Nhà giáo Việt Nam (20/11)","Black Friday","Giáng sinh (24-25/12)","Ngày đôi (9/9, 10/10, 11/11, 12/12)"];
+function syncOcc(){const cur=$("occ").value.split(",").map(x=>x.trim().toLowerCase());[...$("occ-chips").querySelectorAll("button")].forEach(b=>b.classList.toggle("on",cur.includes(b.dataset.v.toLowerCase())))}
+occList.forEach(v=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=v;b.dataset.v=v;
+  b.onclick=()=>{const cur=$("occ").value.split(",").map(x=>x.trim()).filter(Boolean);const idx=cur.findIndex(x=>x.toLowerCase()===v.toLowerCase());
+    if(idx>=0)cur.splice(idx,1);else cur.push(v);$("occ").value=cur.join(", ");syncOcc()};
+  $("occ-chips").append(b)});
+$("occ").addEventListener("input",syncOcc);
+
+const hourPresets=[["Sáng & Tối","08:00, 19:30"],["Sáng - Trưa - Tối","08:00, 12:00, 20:00"],["Trưa & Tối muộn","11:30, 20:30"],["Chỉ buổi tối","19:30"]];
+const hourItems=["07:30","08:00","09:00","11:30","12:00","17:30","19:30","20:00","21:00"];
+function parseHours(){return $("hours").value.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0"))}
+function syncHours(){const cur=parseHours(),raw=cur.join(", ");
+  [...$("hour-chips").querySelectorAll("button")].forEach(b=>b.classList.toggle("on",cur.includes(b.dataset.v)));
+  [...$("hour-presets").querySelectorAll("button")].forEach(b=>b.classList.toggle("on",b.dataset.v===raw))}
+hourPresets.forEach(([label,val])=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=`${label} (${val})`;b.dataset.v=val;
+  b.onclick=()=>{$("hours").value=val;syncHours()};$("hour-presets").append(b)});
+hourItems.forEach(h=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=h;b.dataset.v=h;
+  b.onclick=()=>{const cur=parseHours(),i=cur.indexOf(h);if(i>=0)cur.splice(i,1);else cur.push(h);$("hours").value=cur.sort().join(", ");syncHours()};
+  $("hour-chips").append(b)});
+$("hours").addEventListener("input",syncHours);syncHours();
 </script></body></html>
