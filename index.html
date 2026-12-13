@@ -48,7 +48,7 @@ main{padding:16px 10px 170px}section,article{padding:14px}h1{font-size:23px}
 .row{flex-direction:column;align-items:stretch}
 .grid,.dayrow{grid-template-columns:1fr}
 .row input:not([type=checkbox]):not([type=file]),.row select{display:block;width:100%!important}
-.row input[type=date],.row input[type=datetime-local],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
+.row input[type=date],.row input[type=time],.row input[type=datetime-local],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
 button,a.btn{min-height:44px}
 footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 }
@@ -95,23 +95,27 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 <button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
 
 <section><h2>Xếp lịch theo thứ tự</h2>
-<div class="grid">
-  <label class="field"><span>Từ ngày</span><input id="start" type="date"></label>
-  <label class="field"><span>Các khung giờ</span><input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label>
-  <label class="field"><span>Cách nhau (ngày)</span><input id="gap" type="number" min="1" value="1"></label>
+<div class="row" style="margin-top:0">
+  <label><input id="consecutive" type="checkbox"> <strong>Đăng các ngày liền kề nhau</strong> (mỗi ngày 1 bài, tự động chọn giờ vàng)</label>
 </div>
 <div class="grid">
+  <label class="field"><span>Từ ngày</span><input id="start" type="date"></label>
+  <label class="field" data-seq><span>Các khung giờ</span><input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label>
+  <label class="field" data-seq><span>Cách nhau (ngày)</span><input id="gap" type="number" min="1" value="1"></label>
+</div>
+<div class="grid" data-seq>
   <label class="field"><span>Gợi ý nhanh</span><select id="hour-preset-pick" aria-label="Gợi ý nhanh khung giờ"><option value="">-- Chọn bộ khung giờ --</option></select></label>
   <label class="field"><span>Thêm/bớt giờ vàng</span><select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ --</option></select></label>
 </div>
-<div class="row"><button class="main" id="plan">Xếp lịch</button></div>
-<div class="sep">
-  <strong>Hoặc chọn các ngày rời &amp; chỉnh giờ riêng từng ngày</strong>
+<div class="row"><button type="button" class="main" id="plan">Xếp lịch</button></div>
+<details id="days-box" class="sep">
+  <summary><strong>Hoặc chọn các ngày rời &amp; chỉnh giờ riêng từng ngày</strong></summary>
   <div class="row"><label>Chọn ngày <input id="pick-day" type="date"></label><button type="button" id="add-day">+ Thêm ngày</button><button type="button" id="clear-days">Xóa hết ngày đã chọn</button></div>
   <div id="day-list" class="daylist"></div>
   <div class="row"><button type="button" class="main" id="plan-days">Xếp lịch theo ngày rời</button></div>
-</div>
+</details>
 <p id="pmsg">Facebook chỉ nhận lịch từ 10 phút đến khoảng 29 ngày tới. Bài xa hơn hãy gửi ở đợt sau.</p></section>
+<datalist id="golden-hours"></datalist>
 
 <div id="list"></div>
 </main>
@@ -124,45 +128,96 @@ const mk=(text="",src=null)=>({text,time:"",now:false,files:src?[...src.files]:[
 const say=(id,t,c="")=>{$(id).textContent=t;$(id).className="status "+c};
 function save(){try{localStorage.setItem("fp",JSON.stringify(posts.map(({files,...p})=>p)))}catch(e){}}
 
+const pad2=n=>String(n).padStart(2,"0");
+const fmtDate=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const parseLocal=s=>{
+  const m=String(s||"").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+  return m?new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):null;
+};
+const parseHours=(s,sort=false)=>{
+  const list=String(s||"").split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0"));
+  return sort?[...new Set(list)].sort():list;
+};
+
 function render(){
   $("list").textContent="";
+  const defHour=parseHours($("hours").value,true)[0]||"08:00";
   posts.forEach((p,i)=>{
     const a=document.createElement("article");
     a.innerHTML=`<h2>Bài ${i+1}</h2><textarea aria-label="Nội dung"></textarea>
-    <div class="row"><label data-l="draft"><input type="checkbox" data-k="ok"> Đã duyệt bản nháp này</label><label><input type="checkbox" data-k="ref"> Chỉ làm tư liệu cho AI, không đăng</label></div><div class="thumbs"></div><div class="row"><label>Thêm ảnh <input type="file" accept="image/*" multiple></label></div>
-    <div class="row"><label>Giờ đăng <input type="datetime-local"></label><label><input type="checkbox"> Đăng ngay</label>
-    <button data-a="up">Lên trên</button><button data-a="del">Xóa bài</button></div><div class="status"></div>`;
-    const t=a.querySelector("textarea"),[f]=a.querySelectorAll("[type=file]"),d=a.querySelector("[type=datetime-local]"),c=d.closest(".row").querySelector("[type=checkbox]"),s=a.querySelector("div.status");
-    t.value=p.text;d.value=p.time;c.checked=p.now;s.textContent=p.msg;s.className="status "+(p.done?"ok":"bad");
-    const okb=a.querySelector("[data-k=ok]"),ref=a.querySelector("[data-k=ref]");
+    <div class="row"><label data-l="draft"><input type="checkbox" data-k="ok"> Đã duyệt bản nháp này</label><label><input type="checkbox" data-k="ref"> Chỉ làm tư liệu cho AI, không đăng</label></div><div class="thumbs"></div><div class="row"><label>Thêm ảnh <input type="file" data-f="files" accept="image/*" multiple></label></div>
+    <div class="row"><label>Ngày đăng <input type="date" data-f="date"></label><label>Giờ đăng <input type="time" data-f="time" list="golden-hours"></label><label><input type="checkbox" data-f="now"> Đăng ngay</label>
+    <button type="button" data-a="up">Lên trên</button><button type="button" data-a="del">Xóa bài</button></div><div class="status"></div>`;
+    const h2=a.querySelector("h2"),t=a.querySelector("textarea"),f=a.querySelector("[data-f=files]"),
+      dateInp=a.querySelector("[data-f=date]"),timeInp=a.querySelector("[data-f=time]"),nowInp=a.querySelector("[data-f=now]"),
+      s=a.querySelector("div.status"),okb=a.querySelector("[data-k=ok]"),ref=a.querySelector("[data-k=ref]");
+    const setTitle=()=>{h2.textContent=`Bài ${i+1}`+(p.draft?" (bản nháp, chờ duyệt)":"")};
+    t.value=p.text;
+    dateInp.value=p.time?p.time.slice(0,10):"";
+    timeInp.value=p.time&&p.time.length>=16?p.time.slice(11,16):"";
+    nowInp.checked=p.now;
+    s.textContent=p.msg;s.className="status "+(p.done?"ok":"bad");
     a.querySelector("[data-l=draft]").hidden=!p.variant;okb.checked=!p.draft;ref.checked=!!p.ref;
-    okb.onchange=()=>{p.draft=!okb.checked;render()};ref.onchange=()=>{p.ref=ref.checked;save()};
-    if(p.draft)a.querySelector("h2").textContent+=" (bản nháp, chờ duyệt)";
-    t.oninput=()=>{p.text=t.value;if(p.variant){p.draft=true;okb.checked=false}save()};
-    d.onchange=()=>{p.time=d.value;save()};
-    c.onchange=()=>{p.now=c.checked;save()};
+    setTitle();
+    const syncTime=()=>{p.time=dateInp.value&&timeInp.value?`${dateInp.value}T${timeInp.value}`:"";save()};
+    okb.onchange=()=>{p.draft=!okb.checked;setTitle();save()};
+    ref.onchange=()=>{p.ref=ref.checked;save()};
+    t.oninput=()=>{p.text=t.value;if(p.variant){p.draft=true;okb.checked=false;setTitle()}save()};
+    dateInp.onchange=()=>{
+      if(!dateInp.value){timeInp.value=""}
+      else if(!timeInp.value){timeInp.value=defHour}
+      syncTime();
+    };
+    timeInp.onchange=()=>{
+      if(timeInp.value&&!dateInp.value){dateInp.value=$("start").value||fmtDate(new Date())}
+      syncTime();
+    };
+    nowInp.onchange=()=>{p.now=nowInp.checked;dateInp.disabled=timeInp.disabled=busy||p.done||p.now;save()};
     f.onchange=()=>{p.files.push(...f.files);render()};
     p.files.forEach((file,j)=>{
       const b=document.createElement("button"),im=new Image();
-      im.src=URL.createObjectURL(file);im.onload=()=>URL.revokeObjectURL(im.src);im.alt=file.name;
+      b.type="button";im.src=URL.createObjectURL(file);im.onload=()=>URL.revokeObjectURL(im.src);im.alt=file.name;
       b.title="Bấm để bỏ ảnh này";b.append(im);b.onclick=()=>{p.files.splice(j,1);render()};
-      a.querySelector(".thumbs").append(b)});
+      a.querySelector(".thumbs").append(b);
+    });
     a.querySelector("[data-a=up]").onclick=()=>{if(i){[posts[i-1],posts[i]]=[p,posts[i-1]];render()}};
     a.querySelector("[data-a=del]").onclick=e=>{if(e.target.dataset.sure){posts.splice(i,1);render()}else{e.target.dataset.sure=1;e.target.textContent="Bấm lần nữa để xóa"}};
+    dateInp.disabled=timeInp.disabled=p.now;
     if(busy||p.done)a.querySelectorAll("input,textarea,button").forEach(x=>x.disabled=true);
-    $("list").append(a)});
+    $("list").append(a);
+  });
   save();
 }
 
 function split(raw){
-  const s=raw.normalize("NFC").replace(/\r/g,"");
-  const parts=/^\s*-{3,}\s*$/m.test(s)?s.split(/^\s*-{3,}\s*$/m)
-    :s.split(/^(?=[ \t]*bài(?: viết| đăng)?(?: số)? *\d+ *(?:[:.)\-]|$))/gim)
-      .map(x=>x.replace(/^[ \t]*bài(?: viết| đăng)?(?: số)? *\d+ *[:.)\-]?[ \t]*/i,""));
+  const s=raw.normalize("NFC").replace(/\r\n?/g,"\n").replace(/\u00a0/g," ");
+  const cleanEdge=x=>x.replace(/^(?:[ \t]*[-–—]{3,}[ \t]*(?:\n|$))+|(?:(?:\n|^)[ \t]*[-–—]{3,}[ \t]*)+$/g,"").trim();
+  const splitByHead=re=>{
+    const hits=[...s.matchAll(re)];
+    if(!hits.length)return null;
+    const out=[];
+    if(hits[0].index>0)out.push(s.slice(0,hits[0].index));
+    hits.forEach((m,i)=>{
+      const from=m.index+m[0].length,to=i+1<hits.length?hits[i+1].index:s.length;
+      out.push(s.slice(from,to));
+    });
+    return out.map(cleanEdge).filter(Boolean);
+  };
+  const strictRe=/^[ \t]*(?:[*_#>\-•📌👉🔹🔸✅▪▫]+[ \t]*)?bài(?:[ \t]+(?:viết|đăng))?(?:[ \t]+số)?[ \t]*\d+[ \t]*[*_]*(?:[:.),\-–—|\]]+[*_]*[ \t]*|[ \t]*$|[ \t]+(?:ngày|chủ[ \t]+đề|mẫu)\b)/gim;
+  const strict=splitByHead(strictRe);
+  if(strict&&strict.length>1)return strict;
+  const looseRe=/^[ \t]*(?:[*_#>\-•📌👉🔹🔸✅▪▫]+[ \t]*)?bài(?:[ \t]+(?:viết|đăng))?(?:[ \t]+số)?[ \t]*\d+[ \t]*[*_]*(?:[:.),\-–—|\]]+[*_]*[ \t]*|[ \t]+|[ \t]*$)/gim;
+  if([...s.matchAll(looseRe)].length>=2)return splitByHead(looseRe);
+  if(strict&&strict.length===1)return strict;
+  const parts=/^[ \t]*-{3,}[ \t]*$/m.test(s)?s.split(/^[ \t]*-{3,}[ \t]*$/m):[s];
   return parts.map(x=>x.trim()).filter(Boolean);
 }
-function addText(raw){const n=split(raw);posts.push(...n.map(x=>mk(x)));render();say("imsg",`Đã thêm ${n.length} bài. Hãy kiểm tra lại từng bài.`)}
-$("split").onclick=()=>{addText($("bulk").value);$("bulk").value=""};
+function addText(raw){
+  const n=split(raw);
+  if(!n.length)return say("imsg","Hãy dán nội dung bài viết vào ô trên trước khi tách.","bad");
+  posts.push(...n.map(x=>mk(x)));render();say("imsg",`Đã thêm ${n.length} bài. Hãy kiểm tra lại từng bài.`,"ok");
+}
+$("split").onclick=()=>{if(!$("bulk").value.trim())return say("imsg","Hãy dán nội dung bài viết vào ô trên trước khi tách.","bad");addText($("bulk").value);$("bulk").value=""};
 $("add").onclick=()=>{posts.push(mk());render()};
 $("doc").onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{$("bulk").value=/\.docx$/i.test(f.name)?(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.replace(/\n\n/g,"\n"):await f.text();
@@ -230,22 +285,57 @@ $("addvar").onclick=()=>{let n=0;
     if(m){posts.push({...mk(m[2].trim(),posts[m[1]-1]),variant:true,draft:true});n++}});
   if(n)$("result").value="";render();say("vmsg",n?`Đã thêm ${n} bản, dùng lại ảnh của bài gốc.`:"Không thấy bài nào bắt đầu bằng [số].",n?"ok":"bad")};
 
-const local=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
-const validHours=s=>s.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0")).sort();
-$("plan").onclick=()=>{const hs=validHours($("hours").value);
-  if(!$("start").value||!hs.length)return say("pmsg","Hãy chọn ngày và nhập giờ dạng 08:00.","bad");
-  let k=0,g=0,day=new Date($("start").value+"T00:00");const min=Date.now()+15*6e4,gap=Math.max(1,+$("gap").value|0);
+const AUTO_GOLDEN=["08:00","11:30","19:30","20:00","09:00","17:30","21:00"];
+const ALL_GOLDEN_SORTED=["07:30","08:00","09:00","11:30","12:00","17:30","19:30","20:00","21:00"];
+function syncConsec(){
+  const on=$("consecutive").checked;
+  document.querySelectorAll("[data-seq]").forEach(el=>el.hidden=on);
+  try{localStorage.setItem("fp_consec",on?"1":"0")}catch(e){}
+}
+try{$("consecutive").checked=localStorage.getItem("fp_consec")==="1"}catch(e){}
+$("consecutive").onchange=syncConsec;syncConsec();
+if(!$("start").value)$("start").value=fmtDate(new Date());
+if(!$("pick-day").value)$("pick-day").value=fmtDate(new Date());
+
+$("plan").onclick=()=>{
+  const startVal=$("start").value||fmtDate(new Date());
+  $("start").value=startVal;
   const todo=posts.filter(p=>!p.done&&!p.now&&!p.ref);
-  while(k<todo.length&&g++<1000){for(const h of hs){const d=new Date(local(day).slice(0,11)+h);if(d>min&&k<todo.length)todo[k++].time=local(d)}day.setDate(day.getDate()+gap)}
-  render();say("pmsg",`Đã xếp ${k} bài. Bạn vẫn sửa được giờ của từng bài.`,"ok")};
+  if(!todo.length)return say("pmsg","Chưa có bài nào cần xếp lịch.","bad");
+  const min=Date.now()+15*6e4;
+  let k=0,g=0;
+  const [y,m,d0]=startVal.split("-").map(Number),day=new Date(y,m-1,d0);
+  if($("consecutive").checked){
+    while(k<todo.length&&g++<1000){
+      const iso=fmtDate(day);
+      const preferred=AUTO_GOLDEN[k%AUTO_GOLDEN.length];
+      let chosen=parseLocal(`${iso}T${preferred}`)>min?preferred:"";
+      if(!chosen)chosen=ALL_GOLDEN_SORTED.find(h=>parseLocal(`${iso}T${h}`)>min)||"";
+      if(chosen)todo[k++].time=`${iso}T${chosen}`;
+      day.setDate(day.getDate()+1);
+    }
+    render();
+    return say("pmsg",`Đã xếp ${k} bài vào các ngày liền kề và tự động chọn giờ vàng cho từng bài.`,"ok");
+  }
+  const hs=parseHours($("hours").value,true);
+  if(!hs.length)return say("pmsg","Hãy nhập giờ dạng 08:00.","bad");
+  const gap=Math.max(1,+$("gap").value|0);
+  while(k<todo.length&&g++<1000){
+    const iso=fmtDate(day);
+    for(const h of hs){const dt=parseLocal(`${iso}T${h}`);if(dt&&dt>min&&k<todo.length)todo[k++].time=`${iso}T${h}`}
+    day.setDate(day.getDate()+gap);
+  }
+  render();say("pmsg",`Đã xếp ${k} bài. Bạn vẫn sửa được ngày, giờ của từng bài.`,"ok");
+};
 
 let customDays=[];
 try{customDays=(JSON.parse(localStorage.getItem("fp_days"))||[]).filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date))}catch(e){}
+if(customDays.length)$("days-box").open=true;
 function saveDays(){try{localStorage.setItem("fp_days",JSON.stringify(customDays))}catch(e){}}
 function fmtDay(iso){
   const [y,m,d]=iso.split("-").map(Number),dt=new Date(y,m-1,d);
   const wd=["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Thứ Sáu","Thứ Bảy"][dt.getDay()];
-  return `${wd}, ${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}/${y}`;
+  return `${wd}, ${pad2(d)}/${pad2(m)}/${y}`;
 }
 function renderDays(){
   customDays.sort((a,b)=>a.date.localeCompare(b.date));
@@ -289,18 +379,18 @@ $("plan-days").onclick=()=>{
   if(!todo.length)return say("pmsg","Chưa có bài nào cần xếp lịch.","bad");
   const min=Date.now()+15*6e4;let k=0,used=0,badHour=0;
   for(const item of [...customDays].sort((a,b)=>a.date.localeCompare(b.date))){
-    const hs=validHours(item.hours);
+    const hs=parseHours(item.hours,true);
     if(!hs.length){badHour++;continue}
     let hit=false;
     for(const h of hs){
-      const d=new Date(item.date+"T"+h);
-      if(d>min&&k<todo.length){todo[k++].time=local(d);hit=true}
+      const d=parseLocal(`${item.date}T${h}`);
+      if(d&&d>min&&k<todo.length){todo[k++].time=`${item.date}T${h}`;hit=true}
     }
     if(hit)used++;
   }
   render();
   if(!k)return say("pmsg",badHour?"Giờ ở các ngày rời chưa đúng định dạng 08:00.":"Các ngày/giờ đã chọn đều đã qua hoặc dưới 15 phút tới.","bad");
-  say("pmsg",k<todo.length?`Đã xếp ${k}/${todo.length} bài vào ${used} ngày rời. Thêm ngày hoặc thêm giờ để xếp nốt ${todo.length-k} bài còn lại.`:`Đã xếp ${k} bài vào ${used} ngày rời. Bạn vẫn sửa được giờ của từng bài.`,"ok");
+  say("pmsg",k<todo.length?`Đã xếp ${k}/${todo.length} bài vào ${used} ngày rời. Thêm ngày hoặc thêm giờ để xếp nốt ${todo.length-k} bài còn lại.`:`Đã xếp ${k} bài vào ${used} ngày rời. Bạn vẫn sửa được ngày, giờ của từng bài.`,"ok");
 };
 renderDays();
 
@@ -331,7 +421,7 @@ $("check").onclick=async()=>{
   }catch(e){say("conn","Chưa kết nối được: "+e.message,"bad")}
 };
 
-const ready=p=>{const s=(new Date(p.time)-Date.now())/1000;return !p.done&&!p.draft&&!p.ref&&(p.text.trim()||p.files.length)&&(p.now||(s>600&&s<29*86400))};
+const ready=p=>{const dt=parseLocal(p.time),s=dt?(dt-Date.now())/1000:-1;return !p.done&&!p.draft&&!p.ref&&(p.text.trim()||p.files.length)&&(p.now||(s>600&&s<29*86400))};
 $("send").onclick=async()=>{
   const id=$("pid").value.trim(),todo=posts.filter(ready);
   if(!id||!$("token").value)return say("smsg","Hãy nhập ID trang và mã truy cập.","bad");
@@ -346,7 +436,7 @@ $("send").onclick=async()=>{
       for(const [i,f] of p.files.entries()){
         const r=await fb(id+"/photos",{source:f,published:"false",...(p.now?{}:{temporary:"true"})});
         data[`attached_media[${i}]`]=JSON.stringify({media_fbid:r.id})}
-      if(!p.now)Object.assign(data,{published:"false",unpublished_content_type:"SCHEDULED",scheduled_publish_time:Math.floor(new Date(p.time)/1000)});
+      if(!p.now)Object.assign(data,{published:"false",unpublished_content_type:"SCHEDULED",scheduled_publish_time:Math.floor(parseLocal(p.time)/1000)});
       await fb(id+"/feed",data);
       p.done=true;p.msg=p.now?"Đã đăng.":"Đã lên lịch trên Facebook.";ok++;
     }catch(e){p.msg="Lỗi: "+e.message+" Kiểm tra trên Meta Business Suite trước khi gửi lại."}
@@ -403,16 +493,21 @@ $("occ-pick").onchange=()=>{const v=$("occ-pick").value;if(!v)return;
 $("occ").addEventListener("input",syncOcc);syncOcc();
 
 const hourPresets=[["Sáng & Tối","08:00, 19:30"],["Sáng - Trưa - Tối","08:00, 12:00, 20:00"],["Trưa & Tối muộn","11:30, 20:30"],["Chỉ buổi tối","19:30"]];
-const hourItems=["07:30","08:00","09:00","11:30","12:00","17:30","19:30","20:00","21:00"];
 hourPresets.forEach(([label,val])=>$("hour-preset-pick").add(new Option(`${label} (${val})`,val)));
-hourItems.forEach(h=>$("hour-item-pick").add(new Option(h,h)));
-function parseHours(){return $("hours").value.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0"))}
-function syncHours(){const cur=parseHours(),raw=cur.join(", ");
+ALL_GOLDEN_SORTED.forEach(h=>{
+  $("hour-item-pick").add(new Option(h,h));
+  const opt=document.createElement("option");opt.value=h;$("golden-hours").append(opt);
+});
+function syncHours(){
+  const cur=parseHours($("hours").value),raw=cur.join(", ");
   const match=hourPresets.find(([,val])=>val===raw);$("hour-preset-pick").value=match?match[1]:"";
-  [...$("hour-item-pick").options].forEach(o=>{if(o.value)o.textContent=(cur.includes(o.value)?"✓ ":"")+o.value})}
+  [...$("hour-item-pick").options].forEach(o=>{if(o.value)o.textContent=(cur.includes(o.value)?"✓ ":"")+o.value});
+}
 $("hour-preset-pick").onchange=()=>{const v=$("hour-preset-pick").value;if(!v)return;$("hours").value=v;syncHours()};
-$("hour-item-pick").onchange=()=>{const h=$("hour-item-pick").value;if(!h)return;
-  const cur=parseHours(),i=cur.indexOf(h);if(i>=0)cur.splice(i,1);else cur.push(h);
-  $("hours").value=cur.sort().join(", ");$("hour-item-pick").value="";syncHours()};
+$("hour-item-pick").onchange=()=>{
+  const h=$("hour-item-pick").value;if(!h)return;
+  const cur=parseHours($("hours").value),i=cur.indexOf(h);if(i>=0)cur.splice(i,1);else cur.push(h);
+  $("hours").value=cur.sort().join(", ");$("hour-item-pick").value="";syncHours();
+};
 $("hours").addEventListener("input",syncHours);syncHours();
 </script></body></html>
