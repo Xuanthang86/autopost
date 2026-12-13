@@ -25,10 +25,6 @@ button.main{background:var(--blue);border-color:var(--blue);color:#fff}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .thumbs button{padding:0;width:84px;height:84px;overflow:hidden}
 .thumbs img{width:100%;height:100%;object-fit:cover}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
-.chips span{font-size:13px;color:var(--mute)}
-button.chip{padding:4px 10px;font-size:13px;border-radius:999px;background:var(--bg);font-weight:400}
-button.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .status{font-weight:500}.ok{color:var(--ok)}.bad{color:var(--bad)}
 footer{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap}
 html,body{overflow-x:hidden}
@@ -41,7 +37,6 @@ main{padding:16px 10px 170px}section,article{padding:14px}h1{font-size:23px}
 .row input:not([type=checkbox]):not([type=file]){display:block;width:100%!important}
 .row input[type=date],.row input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:44px}
 button{min-height:44px}
-button.chip{min-height:34px}
 footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 }
 </style></head><body><main>
@@ -50,10 +45,10 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 
 <section><h2>Kết nối Fanpage</h2>
 <div class="row"><select id="pages" hidden aria-label="Chọn trang"></select></div>
-<details id="manualbox" open><summary>Kết nối trực tiếp bằng mã truy cập (không cần cài Meta App)</summary>
+<details id="manualbox" open><summary>Kết nối trực tiếp bằng mã truy cập</summary>
 <div class="row"><input id="pid" type="text" placeholder="ID của trang (có thể để trống nếu dán Token tài khoản)"><input id="token" type="password" placeholder="Access Token (mã truy cập trang hoặc tài khoản)"></div>
 <div class="row"><button class="main" id="check">Kiểm tra &amp; kết nối</button><span id="conn" class="status"></span></div>
-<p>Lấy mã miễn phí trong 30 giây tại <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Facebook Graph API Explorer</a> (chọn quyền <code>pages_show_list</code>, <code>pages_manage_posts</code>). Mã không được lưu lại trên máy chủ.</p></details>
+<p>Lấy mã nhanh (hiệu lực 1–2 giờ) tại <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Facebook Graph API Explorer</a> (chọn quyền <code>pages_show_list</code>, <code>pages_manage_posts</code>), hoặc dùng mã <strong>System User</strong> trong <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Meta Business Suite</a> để không bị hết hạn. Mã không được lưu lại trên máy chủ.</p></details>
 <details id="fbbox"><summary>Đăng nhập 1 chạm bằng nút Facebook (khi đã gắn ID ứng dụng Meta)</summary>
 <div class="row"><button class="main" id="login">Đăng nhập bằng Facebook</button><span id="lmsg" class="status"></span></div></details>
 <details id="adm" hidden><summary>Dành cho người quản lý công cụ</summary>
@@ -69,17 +64,16 @@ footer{gap:8px;padding-left:10px;padding-right:10px}footer button{flex:1}
 
 <section><h2>Biên tập thành bài mới</h2>
 <input id="occ" type="text" placeholder="Dịp cần đăng, ví dụ: cuối tuần, Giáng sinh, Tết Dương lịch">
-<div class="chips" id="occ-chips"><span>Gợi ý dịp Việt Nam:</span></div>
+<div class="row"><label>Gợi ý dịp <select id="occ-pick" aria-label="Gợi ý dịp"><option value="">-- Chọn để thêm dịp --</option></select></label></div>
 <div class="row"><input id="req" type="text" placeholder="Yêu cầu biên tập, ví dụ: ngắn gọn, thân thiện, thêm lời mời liên hệ"></div>
-<div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label><button id="copy">Sao chép yêu cầu để dán vào Claude</button></div>
+<div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label><button id="copy">Sao chép yêu cầu</button></div>
 <details><summary>Nâng cao: tự động biên tập bằng khóa API (có tính phí)</summary><div class="row"><input id="key" type="password" placeholder="Khóa Claude API (không bắt buộc, có tính phí)"><button id="auto">Tự động biên tập</button></div></details>
 <textarea id="result" placeholder="Kết quả biên tập hiện ở đây. Nếu dùng Claude ngoài công cụ, dán câu trả lời vào ô này." style="margin-top:8px"></textarea>
 <button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
 
 <section><h2>Xếp lịch theo thứ tự</h2>
 <div class="row"><label>Từ ngày <input id="start" type="date"></label><label>Các khung giờ <input id="hours" value="08:00, 19:30" placeholder="Ví dụ: 08:00, 19:30"></label><label>Cách nhau (ngày) <input id="gap" type="number" min="1" value="1" style="width:75px"></label><button id="plan">Xếp lịch</button></div>
-<div class="chips" id="hour-presets"><span>Gợi ý nhanh:</span></div>
-<div class="chips" id="hour-chips"><span>Thêm/bớt giờ vàng:</span></div>
+<div class="row"><label>Gợi ý nhanh <select id="hour-preset-pick" aria-label="Gợi ý nhanh khung giờ"><option value="">-- Chọn bộ khung giờ --</option></select></label><label>Thêm/bớt giờ vàng <select id="hour-item-pick" aria-label="Thêm hoặc bớt giờ vàng"><option value="">-- Thêm/bớt 1 mốc giờ --</option></select></label></div>
 <p id="pmsg">Facebook chỉ nhận lịch từ 10 phút đến khoảng 29 ngày tới. Bài xa hơn hãy gửi ở đợt sau.</p></section>
 
 <div id="list"></div>
@@ -256,24 +250,30 @@ $("login").onclick=()=>{
       $("pages").textContent="";pages.forEach((p,i)=>$("pages").add(new Option(p.name,i)));$("pages").hidden=false;pick()})
   },cfg?{config_id:cfg}:{scope:"pages_show_list,pages_read_engagement,pages_manage_posts"})};
 
-const occList=["Đầu tuần","Cuối tuần","Tết Dương lịch (1/1)","Tết Nguyên đán","Valentine (14/2)","Quốc tế Phụ nữ (8/3)","Giỗ Tổ Hùng Vương (10/3 ÂL)","Lễ 30/4 - 1/5","Quốc tế Thiếu nhi (1/6)","Vu Lan (Rằm tháng 7)","Quốc khánh (2/9)","Trung thu (15/8 ÂL)","Phụ nữ Việt Nam (20/10)","Nhà giáo Việt Nam (20/11)","Black Friday","Giáng sinh (24-25/12)","Ngày đôi (9/9, 10/10, 11/11, 12/12)"];
-function syncOcc(){const cur=$("occ").value.split(",").map(x=>x.trim().toLowerCase());[...$("occ-chips").querySelectorAll("button")].forEach(b=>b.classList.toggle("on",cur.includes(b.dataset.v.toLowerCase())))}
-occList.forEach(v=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=v;b.dataset.v=v;
-  b.onclick=()=>{const cur=$("occ").value.split(",").map(x=>x.trim()).filter(Boolean);const idx=cur.findIndex(x=>x.toLowerCase()===v.toLowerCase());
-    if(idx>=0)cur.splice(idx,1);else cur.push(v);$("occ").value=cur.join(", ");syncOcc()};
-  $("occ-chips").append(b)});
-$("occ").addEventListener("input",syncOcc);
+const occGroups=[
+  ["Theo tuần",["Đầu tuần","Cuối tuần"]],
+  ["Theo thời gian trong năm",["Tết Dương lịch (1/1)","Tết Nguyên đán","Valentine (14/2)","Quốc tế Phụ nữ (8/3)","Giỗ Tổ Hùng Vương (10/3 ÂL)","Lễ 30/4 - 1/5","Quốc tế Thiếu nhi (1/6)","Vu Lan (Rằm tháng 7 ÂL)","Quốc khánh (2/9)","Trung thu (15/8 ÂL)","Phụ nữ Việt Nam (20/10)","Nhà giáo Việt Nam (20/11)","Black Friday","Ngày đôi (9/9, 10/10, 11/11, 12/12)","Giáng sinh (24-25/12)"]]
+];
+occGroups.forEach(([grp,items])=>{const og=document.createElement("optgroup");og.label=grp;
+  items.forEach(v=>og.append(new Option(v,v)));$("occ-pick").append(og)});
+function syncOcc(){const cur=$("occ").value.split(",").map(x=>x.trim().toLowerCase());
+  [...$("occ-pick").querySelectorAll("option")].forEach(o=>{if(o.value)o.textContent=(cur.includes(o.value.toLowerCase())?"✓ ":"")+o.value})}
+$("occ-pick").onchange=()=>{const v=$("occ-pick").value;if(!v)return;
+  const cur=$("occ").value.split(",").map(x=>x.trim()).filter(Boolean);const idx=cur.findIndex(x=>x.toLowerCase()===v.toLowerCase());
+  if(idx>=0)cur.splice(idx,1);else cur.push(v);$("occ").value=cur.join(", ");$("occ-pick").value="";syncOcc()};
+$("occ").addEventListener("input",syncOcc);syncOcc();
 
 const hourPresets=[["Sáng & Tối","08:00, 19:30"],["Sáng - Trưa - Tối","08:00, 12:00, 20:00"],["Trưa & Tối muộn","11:30, 20:30"],["Chỉ buổi tối","19:30"]];
 const hourItems=["07:30","08:00","09:00","11:30","12:00","17:30","19:30","20:00","21:00"];
+hourPresets.forEach(([label,val])=>$("hour-preset-pick").add(new Option(`${label} (${val})`,val)));
+hourItems.forEach(h=>$("hour-item-pick").add(new Option(h,h)));
 function parseHours(){return $("hours").value.split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0"))}
 function syncHours(){const cur=parseHours(),raw=cur.join(", ");
-  [...$("hour-chips").querySelectorAll("button")].forEach(b=>b.classList.toggle("on",cur.includes(b.dataset.v)));
-  [...$("hour-presets").querySelectorAll("button")].forEach(b=>b.classList.toggle("on",b.dataset.v===raw))}
-hourPresets.forEach(([label,val])=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=`${label} (${val})`;b.dataset.v=val;
-  b.onclick=()=>{$("hours").value=val;syncHours()};$("hour-presets").append(b)});
-hourItems.forEach(h=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=h;b.dataset.v=h;
-  b.onclick=()=>{const cur=parseHours(),i=cur.indexOf(h);if(i>=0)cur.splice(i,1);else cur.push(h);$("hours").value=cur.sort().join(", ");syncHours()};
-  $("hour-chips").append(b)});
+  const match=hourPresets.find(([,val])=>val===raw);$("hour-preset-pick").value=match?match[1]:"";
+  [...$("hour-item-pick").options].forEach(o=>{if(o.value)o.textContent=(cur.includes(o.value)?"✓ ":"")+o.value})}
+$("hour-preset-pick").onchange=()=>{const v=$("hour-preset-pick").value;if(!v)return;$("hours").value=v;syncHours()};
+$("hour-item-pick").onchange=()=>{const h=$("hour-item-pick").value;if(!h)return;
+  const cur=parseHours(),i=cur.indexOf(h);if(i>=0)cur.splice(i,1);else cur.push(h);
+  $("hours").value=cur.sort().join(", ");$("hour-item-pick").value="";syncHours()};
 $("hours").addEventListener("input",syncHours);syncHours();
 </script></body></html>
