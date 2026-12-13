@@ -14,7 +14,7 @@
 html,body{overflow-x:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Be Vietnam Pro",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
 .wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 20px}
-.site-header{background:var(--head-bg);color:#fff;padding:16px 0;box-shadow:0 4px 14px rgba(15,23,36,.12)}
+.site-header{background:var(--head-bg);color:#fff;padding:16px 0;box-shadow:0 2px 10px rgba(15,23,36,.10)}
 .header-inner{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
 .brand h1{font-size:24px;line-height:1.25;margin:0;color:#fff}
 .brand p{margin:3px 0 0;font-size:14px;color:rgba(255,255,255,.88)}
@@ -23,7 +23,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Be Vietnam P
 .header-actions a.btn:hover{background:rgba(255,255,255,.24);border-color:#fff;color:#fff}
 .header-actions a.btn.main{background:#fff;border-color:#fff;color:#1549a6;font-weight:700}
 .header-actions a.btn.main:hover{background:#f2f6ff;color:#1549a6;filter:none}
-main{flex:1;padding:18px 0 28px}
+main.wrap{flex:1;padding:28px 20px 92px}
 .setup-grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:stretch}
 .setup-grid>section{margin-top:0;height:100%}
 .posts-wrap{margin-top:16px}
@@ -32,6 +32,8 @@ main{flex:1;padding:18px 0 28px}
 #post-count{font-size:14px;font-weight:500;color:var(--mute)}
 #list{display:grid;grid-template-columns:1fr;gap:16px;align-items:start;margin-top:12px}
 #list>article{margin-top:0}
+#list article textarea{overflow-y:hidden;resize:none}
+.posts-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 h1{font-size:26px;margin:0}h2{font-size:18px;margin:0 0 10px}p{color:var(--mute);margin:4px 0 10px}
 section,article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px}
 input,textarea,button,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 11px;font-size:16px;max-width:100%;min-width:0}
@@ -46,7 +48,6 @@ a.btn.main:hover{color:#fff;filter:brightness(1.06)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
 .row>label{max-width:100%;min-width:0;overflow-wrap:anywhere}
-.ai-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .post-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .post-when,.post-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:8px;align-items:end}
@@ -64,10 +65,9 @@ a.btn.main:hover{color:#fff;filter:brightness(1.06)}
 input[type=file]{display:block;width:100%;padding:5px 8px;font-size:14px}
 input[type=file]::file-selector-button{font:inherit;font-weight:500;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 11px;margin-right:10px;cursor:pointer}
 input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(--blue)}
-.site-footer{background:var(--foot-bg);color:var(--foot-ink);border-top:1px solid var(--line);padding:18px 0 calc(86px + env(safe-area-inset-bottom,0px));margin-top:auto}
-.footer-inner{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--foot-ink)}
-.footer-links{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
-.action-bar{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;box-shadow:0 -4px 16px rgba(15,23,36,.08)}
+.site-footer{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--foot-bg);color:var(--foot-ink);border-top:1px solid var(--line);padding:11px 0 calc(11px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(15,23,36,.08)}
+.footer-inner{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--foot-ink)}
+.footer-links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .modal-back{position:fixed;inset:0;z-index:100;background:rgba(15,23,36,.58);display:flex;align-items:center;justify-content:center;padding:16px}
 .modal-back[hidden]{display:none}
 .modal{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.22)}
@@ -82,25 +82,26 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
 }
 @media(max-width:979px) and (min-width:601px){
   .wrap{max-width:780px;padding:0 16px}
+  main.wrap{padding:24px 16px 96px}
   .header-inner{align-items:flex-start}
-  .ai-links>button,.ai-links>a.btn{flex:1 1 calc(50% - 8px)}
   .dayrow{grid-template-columns:1fr 1fr}
+  .footer-inner{justify-content:center;text-align:center}
 }
 @media(max-width:600px){
   .wrap{padding:0 10px}
+  main.wrap{padding:20px 10px 104px}
   .site-header{padding:12px 0}
   .brand h1{font-size:21px}
   .header-actions{width:100%}
   .header-actions a.btn{flex:1 1 100%}
-  main{padding:12px 0 20px}
   section,article{padding:14px}
-  .row,.post-foot,.post-when,.post-acts,.ai-links{flex-direction:column;align-items:stretch}
+  .row,.post-foot,.post-when,.post-acts,.posts-actions{flex-direction:column;align-items:stretch}
   .grid,.dayrow{grid-template-columns:1fr}
   .row input:not([type=checkbox]):not([type=file]),.row select,.post-when input:not([type=checkbox]){display:block;width:100%!important}
   .row input[type=date],.row input[type=time],.post-when input[type=date],.post-when input[type=time],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
   button,a.btn{min-height:44px}
-  .site-footer{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
-  .action-bar{gap:8px;padding-left:10px;padding-right:10px}.action-bar button{flex:1}
+  .footer-inner{justify-content:center;text-align:center;font-size:12.5px}
+  .footer-links{justify-content:center}
 }
 </style></head><body>
 <header class="site-header"><div class="wrap header-inner">
@@ -144,14 +145,17 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
   <label class="field"><span>Gợi ý dịp</span><select id="occ-pick" aria-label="Gợi ý dịp"><option value="">-- Chọn để thêm dịp --</option></select></label>
 </div>
 <div class="row"><input id="req" type="text" placeholder="Yêu cầu biên tập, ví dụ: ngắn gọn, thân thiện, thêm lời mời liên hệ"></div>
-<div class="row"><label>Số bản mới cho mỗi bài <input id="nvar" type="number" min="1" max="5" value="2" style="width:75px"></label></div>
-<div class="ai-links"><button type="button" id="copy">Sao chép yêu cầu</button><a class="btn" id="open-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener">Mở ChatGPT</a><a class="btn" id="open-gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">Mở Gemini</a><a class="btn" id="open-claude" href="https://claude.ai/new" target="_blank" rel="noopener">Mở Claude</a></div>
-<details id="ai-api-box"><summary>Kết nối trực tiếp qua API trong công cụ (Gemini miễn phí / OpenAI / Claude)</summary>
 <div class="grid">
   <label class="field"><span>Chọn công cụ AI</span><select id="aiprovider" aria-label="Chọn công cụ AI"><option value="gemini">Google Gemini (có bản miễn phí)</option><option value="openai">OpenAI (ChatGPT)</option><option value="claude">Anthropic (Claude)</option></select></label>
-  <label class="field"><span>Khóa API (API Key)</span><input id="key" type="password" placeholder="Dán khóa Gemini API"></label>
+  <label class="field"><span>Số bản mới cho mỗi bài</span><input id="nvar" type="number" min="1" max="5" value="2"></label>
 </div>
-<div class="row"><button class="main" id="auto">Tự động biên tập</button><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khóa Gemini miễn phí tại Google AI Studio</a></div></details>
+<div class="row">
+  <button type="button" id="copy">Sao chép yêu cầu</button>
+  <a class="btn" id="open-ai" href="https://gemini.google.com/app" target="_blank" rel="noopener">Mở Gemini</a>
+</div>
+<details id="ai-api-box"><summary>Hoặc kết nối trực tiếp qua API trong công cụ</summary>
+<div class="row"><input id="key" type="password" placeholder="Dán khóa Gemini API"></div>
+<div class="row"><button type="button" class="main" id="auto">Tự động biên tập</button><a id="key-help" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khóa Gemini miễn phí tại Google AI Studio</a></div></details>
 <textarea id="result" placeholder="Kết quả biên tập hiện ở đây. Nếu dùng ChatGPT, Gemini hoặc Claude ở tab khác, dán câu trả lời vào ô này." style="margin-top:8px"></textarea>
 <button id="addvar">Thêm các bản này vào danh sách</button> <span id="vmsg" class="status"></span></section>
 
@@ -183,17 +187,21 @@ input[type=file]::file-selector-button:hover{border-color:var(--blue);color:var(
   <div class="posts-head"><h2>Danh sách bài viết <span id="post-count"></span></h2></div>
   <p id="empty-list">Chưa có bài viết nào. Dán nội dung vào mục “Đưa bài viết vào” hoặc bấm “Thêm bài trống”.</p>
   <div id="list"></div>
+  <div class="posts-actions">
+    <button type="button" class="main" id="send">Gửi lịch lên Facebook</button>
+    <button type="button" id="clear">Xóa các bài đã gửi</button>
+    <span id="smsg" class="status"></span>
+  </div>
 </section>
 </main>
 <footer class="site-footer"><div class="wrap footer-inner">
-  <span>Lịch đăng bài Fanpage — Soạn thảo &amp; hẹn giờ đăng bài trực tiếp qua trình duyệt.</span>
+  <strong>Lịch đăng bài Fanpage</strong>
   <div class="footer-links">
     <a href="huong-dan.pdf" target="_blank">Hướng dẫn (PDF)</a>
     <a href="huong-dan.html" target="_blank">Hướng dẫn trên web</a>
     <a href="privacy.html" target="_blank">Chính sách quyền riêng tư</a>
   </div>
 </div></footer>
-<div class="action-bar"><button type="button" class="main" id="send">Gửi lịch lên Facebook</button><button type="button" id="clear">Xóa các bài đã gửi</button><span id="smsg" class="status"></span></div>
 <div id="del-modal" class="modal-back" hidden role="dialog" aria-modal="true" aria-labelledby="del-title">
   <div class="modal">
     <div class="modal-head">
@@ -241,6 +249,14 @@ $("del-modal").onclick=e=>{if(e.target===$("del-modal"))closeDel()};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("del-modal").hidden)closeDel()});
 $("del-confirm").onclick=()=>{if(delIdx>=0&&delIdx<posts.length){posts.splice(delIdx,1);render()}closeDel()};
 
+const autoGrow=el=>{
+  if(!el)return;
+  el.style.height="auto";
+  el.style.height=Math.max(130,el.scrollHeight+2)+"px";
+};
+window.addEventListener("resize",()=>document.querySelectorAll("#list textarea").forEach(autoGrow));
+document.fonts?.ready?.then(()=>document.querySelectorAll("#list textarea").forEach(autoGrow));
+
 function render(){
   $("list").textContent="";
   $("post-count").textContent=posts.length?`(${posts.length} bài)`:"";
@@ -266,7 +282,7 @@ function render(){
     const syncTime=()=>{p.time=dateInp.value&&timeInp.value?`${dateInp.value}T${timeInp.value}`:"";save()};
     okb.onchange=()=>{p.draft=!okb.checked;setTitle();save()};
     ref.onchange=()=>{p.ref=ref.checked;save()};
-    t.oninput=()=>{p.text=t.value;if(p.variant){p.draft=true;okb.checked=false;setTitle()}save()};
+    t.oninput=()=>{p.text=t.value;autoGrow(t);if(p.variant){p.draft=true;okb.checked=false;setTitle()}save()};
     dateInp.onchange=()=>{
       if(!dateInp.value){timeInp.value=""}
       else if(!timeInp.value){timeInp.value=defHour}
@@ -289,7 +305,9 @@ function render(){
     dateInp.disabled=timeInp.disabled=p.now;
     if(busy||p.done)a.querySelectorAll("input,textarea,button").forEach(x=>x.disabled=true);
     $("list").append(a);
+    autoGrow(t);
   });
+  requestAnimationFrame(()=>document.querySelectorAll("#list textarea").forEach(autoGrow));
   save();
 }
 
@@ -342,23 +360,27 @@ function prompt_(){
 $("copy").onclick=async()=>{const q=prompt_();if(!q)return say("vmsg","Hãy thêm bài gốc trước.","bad");
   try{await navigator.clipboard.writeText(q);say("vmsg","Đã sao chép. Dán vào công cụ AI (ChatGPT, Gemini, Claude…), rồi chép câu trả lời về ô dưới.","ok")}
   catch(e){$("result").value=q;say("vmsg","Hãy chép đoạn trong ô trên, gửi cho công cụ AI, rồi thay bằng câu trả lời.")}};
-function bindAiLink(id,name,buildUrl){
-  $(id).onclick=e=>{
-    const q=prompt_();
-    if(!q){e.preventDefault();return say("vmsg","Hãy thêm bài gốc trước.","bad")}
-    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(q).catch(()=>{});
-    $(id).href=buildUrl(q);
-    say("vmsg",`Đã sao chép yêu cầu và mở ${name}. Nếu chưa tự điền, hãy bấm Dán (Ctrl+V), rồi chép câu trả lời về ô dưới.`,"ok");
-  };
-}
-bindAiLink("open-chatgpt","ChatGPT",q=>q.length<=3500?`https://chatgpt.com/?q=${encodeURIComponent(q)}`:"https://chatgpt.com/");
-bindAiLink("open-gemini","Gemini",()=>"https://gemini.google.com/app");
-bindAiLink("open-claude","Claude",q=>q.length<=3500?`https://claude.ai/new?q=${encodeURIComponent(q)}`:"https://claude.ai/new");
-try{const pv=localStorage.getItem("fp_ai_prov");if(pv)$("aiprovider").value=pv}catch(e){}
+const AI_TOOLS={
+  gemini:{name:"Gemini",url:()=>"https://gemini.google.com/app",ph:"Dán khóa Gemini API (miễn phí tại Google AI Studio)",help:"https://aistudio.google.com/apikey",helpTxt:"Lấy khóa Gemini miễn phí tại Google AI Studio"},
+  openai:{name:"ChatGPT",url:q=>q.length<=3500?`https://chatgpt.com/?q=${encodeURIComponent(q)}`:"https://chatgpt.com/",ph:"Dán khóa OpenAI API (sk-...)",help:"https://platform.openai.com/api-keys",helpTxt:"Lấy khóa OpenAI API"},
+  claude:{name:"Claude",url:q=>q.length<=3500?`https://claude.ai/new?q=${encodeURIComponent(q)}`:"https://claude.ai/new",ph:"Dán khóa Claude API (sk-ant-...)",help:"https://console.anthropic.com/settings/keys",helpTxt:"Lấy khóa Claude API"}
+};
+$("open-ai").onclick=e=>{
+  const q=prompt_(),tool=AI_TOOLS[$("aiprovider").value]||AI_TOOLS.gemini;
+  if(!q){e.preventDefault();return say("vmsg","Hãy thêm bài gốc trước.","bad")}
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(q).catch(()=>{});
+  $("open-ai").href=tool.url(q);
+  say("vmsg",`Đã sao chép yêu cầu và mở ${tool.name}. Nếu chưa tự điền, hãy bấm Dán (Ctrl+V), rồi chép câu trả lời về ô dưới.`,"ok");
+};
+try{const pv=localStorage.getItem("fp_ai_prov");if(pv&&AI_TOOLS[pv])$("aiprovider").value=pv}catch(e){}
 function syncAiProvider(){
-  const p=$("aiprovider").value;
+  const p=$("aiprovider").value,tool=AI_TOOLS[p]||AI_TOOLS.gemini;
   try{localStorage.setItem("fp_ai_prov",p)}catch(e){}
-  $("key").placeholder=p==="gemini"?"Dán khóa Gemini API (miễn phí tại Google AI Studio)":p==="openai"?"Dán khóa OpenAI API (sk-...)":"Dán khóa Claude API (sk-ant-...)";
+  $("key").placeholder=tool.ph;
+  $("open-ai").textContent="Mở "+tool.name;
+  $("open-ai").href=tool.url("");
+  $("key-help").href=tool.help;
+  $("key-help").textContent=tool.helpTxt;
 }
 $("aiprovider").onchange=syncAiProvider;syncAiProvider();
 $("auto").onclick=async()=>{const q=prompt_(),k=$("key").value.trim(),prov=$("aiprovider").value;
