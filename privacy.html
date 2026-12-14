@@ -86,15 +86,15 @@ a.btn.main:hover{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
   <p><strong>Công cụ lên lịch đăng bài</strong> hoạt động trực tiếp trên trình duyệt của bạn và không có máy chủ hay cơ sở dữ liệu trung gian để lưu trữ bài viết, hình ảnh, mã truy cập hoặc thông tin tài khoản của người dùng.</p>
   <p>Khi bạn kết nối Fanpage (bằng mã truy cập Access Token hoặc nút Đăng nhập 1 chạm bằng Facebook), công cụ chỉ tiếp nhận danh sách Fanpage bạn quản lý và mã truy cập tương ứng trong phiên làm việc của trình duyệt để thực hiện việc đăng ngay hoặc hẹn giờ đăng bài theo đúng thao tác của bạn. Nội dung bài viết, hình ảnh và lịch đăng được trình duyệt gửi trực tiếp tới hệ thống Facebook Graph API.</p>
   <p>Để tránh mất dữ liệu khi tải lại trang, nội dung văn bản, bản nháp, lịch ngày giờ, cấu hình dịp đăng và trạng thái duyệt bài được lưu tạm trong bộ nhớ cục bộ của trình duyệt (<code>localStorage</code>) ngay trên thiết bị của bạn. Các tệp hình ảnh bạn chọn chỉ nằm tạm trong bộ nhớ trình duyệt trong phiên làm việc hiện tại và không được tải lên máy chủ riêng nào.</p>
-  <p>Nếu bạn sử dụng tính năng <strong>Biên tập thành bài mới</strong> qua kết nối API trực tiếp (hỗ trợ <strong>Google Gemini</strong>, <strong>OpenAI ChatGPT</strong> hoặc <strong>Anthropic Claude</strong>), chỉ nội dung bài viết và yêu cầu biên tập bạn chọn mới được trình duyệt gửi tới API của nhà cung cấp AI tương ứng bằng chính khóa API do bạn nhập. Nếu bạn chọn mở AI qua tab trình duyệt, câu lệnh chỉ được sao chép hoặc mở theo thao tác của bạn.</p>
-  <p>Nhà cung cấp hạ tầng lưu trữ trang web, Facebook (Meta) hoặc các dịch vụ AI mà bạn chủ động kết nối có thể ghi nhận nhật ký truy cập kỹ thuật theo chính sách quyền riêng tư riêng của từng đơn vị.</p>
+  <p>Nếu bạn sử dụng tính năng <strong>Biên tập thành bài mới</strong> hoặc nút <strong>Biên tập bằng AI</strong> trên từng bài viết (hỗ trợ <strong>Google Gemini</strong>, <strong>OpenAI ChatGPT</strong> hoặc <strong>Anthropic Claude</strong>), chỉ nội dung bài viết và yêu cầu biên tập bạn chọn mới được gửi qua máy chủ trung gian tới nhà cung cấp AI tương ứng để trả kết quả chỉnh sửa trực tiếp trên trang web. Công cụ không lưu trữ nội dung bài viết hay lịch sử biên tập trên máy chủ.</p>
+  <p>Nhà cung cấp hạ tầng lưu trữ trang web, Facebook (Meta) hoặc các dịch vụ AI xử lý yêu cầu biên tập có thể ghi nhận nhật ký truy cập kỹ thuật theo chính sách quyền riêng tư riêng của từng đơn vị.</p>
 
-  <h2>2. Bảo mật khóa và hướng dẫn xóa dữ liệu</h2>
+  <h2>2. Bảo mật và hướng dẫn xóa dữ liệu</h2>
   <p>Bạn toàn quyền kiểm soát và có thể xóa toàn bộ dữ liệu đã lưu bất kỳ lúc nào bằng các bước sau:</p>
   <ul>
     <li>Xóa dữ liệu trang web (Site Data / <code>localStorage</code>) trong phần cài đặt của trình duyệt đang sử dụng để xóa sạch nội dung bài viết, lịch hẹn và cấu hình đã lưu tạm trên thiết bị.</li>
     <li>Thu hồi quyền truy cập của ứng dụng trên Facebook tại mục <strong>Cài đặt &amp; quyền riêng tư &rarr; Cài đặt &rarr; Tích hợp doanh nghiệp (hoặc Ứng dụng và trang web)</strong>.</li>
-    <li>Nếu bạn đã sử dụng mã truy cập Facebook hoặc khóa API của công cụ AI và muốn ngừng dùng, hãy thu hồi hoặc tạo mới mã/khóa đó trực tiếp trong Meta Business Suite hoặc trang quản lý API của nhà cung cấp tương ứng.</li>
+    <li>Nếu bạn đã sử dụng mã truy cập Facebook (Access Token) và muốn ngừng dùng, hãy thu hồi hoặc tạo mới mã đó trực tiếp trong Meta Business Suite hoặc công cụ tạo token của Meta.</li>
   </ul>
 
   <div class="actions">

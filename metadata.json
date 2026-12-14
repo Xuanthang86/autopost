@@ -1,0 +1,8 @@
+{
+  "name": "Công cụ lên lịch đăng bài",
+  "description": "Công cụ hỗ trợ kết nối Fanpage, biên tập bài viết bằng AI trực tiếp trên web, thêm ảnh hàng loạt và lên lịch đăng bài tự động lên Facebook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
