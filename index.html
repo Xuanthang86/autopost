@@ -5,6 +5,8 @@
 <meta name="description" content="Công cụ hỗ trợ kết nối Fanpage, soạn thảo, thêm ảnh hàng loạt và lên lịch đăng bài tự động lên Facebook.">
 <meta property="og:title" content="Công cụ lên lịch đăng bài">
 <meta property="og:description" content="Công cụ hỗ trợ kết nối Fanpage, soạn thảo, thêm ảnh hàng loạt và lên lịch đăng bài tự động lên Facebook.">
+<link rel="icon" type="image/png" href="public/assets/aistudio/1245cfdb-5017-479c-9acd-a63141fbc5b9_d2e8b7b9.png">
+<link rel="apple-touch-icon" href="public/assets/aistudio/1245cfdb-5017-479c-9acd-a63141fbc5b9_d2e8b7b9.png">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
@@ -15,6 +17,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Be Vietnam P
 .wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 20px}
 .site-header{background:var(--head-bg);color:#fff;padding:16px 0;box-shadow:0 2px 12px rgba(37,99,235,.16)}
 .header-inner{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-logo{flex:none;background:#fff;border-radius:14px;padding:5px 8px;box-shadow:0 4px 14px rgba(15,23,36,.14);display:inline-flex;align-items:center;justify-content:center}
+.brand-logo img{display:block;height:54px;width:auto}
+.brand-text{min-width:0}
 .brand h1{font-size:32px;line-height:1.2;margin:0;color:#fff;letter-spacing:-.01em}
 .brand p{margin:4px 0 0;font-size:14px;line-height:1.45;color:rgba(255,255,255,.92);max-width:720px}
 .guide-bar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;box-shadow:0 1px 3px rgba(22,36,61,.04)}
@@ -133,6 +139,9 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
   .wrap{padding:0 10px}
   main.wrap{padding:16px 10px 28px}
   .site-header{padding:12px 0}
+  .brand{gap:10px;align-items:flex-start}
+  .brand-logo{border-radius:11px;padding:4px 6px}
+  .brand-logo img{height:42px}
   .brand h1{font-size:25px}
   .guide-bar{padding:12px}
   .guide-actions{width:100%}
@@ -153,8 +162,11 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
 </style></head><body>
 <header class="site-header"><div class="wrap header-inner">
   <div class="brand">
-    <h1>Công cụ lên lịch đăng bài</h1>
-    <p>Kết nối Fanpage, chuẩn bị nội dung và tải ảnh hàng loạt rồi tự động hẹn giờ đăng bài lên Facebook.</p>
+    <div class="brand-logo"><img src="public/assets/aistudio/1245cfdb-5017-479c-9acd-a63141fbc5b9_d2e8b7b9.png" alt="Logo Công cụ lên lịch đăng bài"></div>
+    <div class="brand-text">
+      <h1>Công cụ lên lịch đăng bài</h1>
+      <p>Kết nối Fanpage, chuẩn bị nội dung và tải ảnh hàng loạt rồi tự động hẹn giờ đăng bài lên Facebook.</p>
+    </div>
   </div>
 </div></header>
 <main class="wrap">
