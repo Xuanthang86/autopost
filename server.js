@@ -1,3 +1,4 @@
+import fs from 'fs';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -5,6 +6,31 @@ import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function loadLocalEnvFile() {
+  try {
+    const envPath = path.join(__dirname, '.env');
+    if (!fs.existsSync(envPath)) return;
+    const raw = fs.readFileSync(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // Ignore optional .env read errors
+  }
+}
+loadLocalEnvFile();
 
 const app = express();
 const PORT = 3000;
@@ -20,8 +46,24 @@ app.use((req, res, next) => {
 
 app.use(express.static(__dirname, { dotfiles: 'ignore' }));
 
+function readEnvKey(...names) {
+  for (const name of names) {
+    const raw = process.env[name];
+    if (typeof raw !== 'string') continue;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, '').trim();
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
+function getProviderKey(provider) {
+  if (provider === 'openai') return readEnvKey('OPENAI_API_KEY', 'CHATGPT_API_KEY');
+  if (provider === 'claude') return readEnvKey('ANTHROPIC_API_KEY', 'CLAUDE_API_KEY');
+  return readEnvKey('GEMINI_API_KEY');
+}
+
 function getGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = getProviderKey('gemini');
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -50,12 +92,49 @@ function formatGeminiError(err) {
   return { status: 502, message: msg };
 }
 
+function formatOpenAiError(status, rawMsg) {
+  const msg = String(rawMsg || '').trim();
+  if (status === 401 || /invalid_api_key|Incorrect API key/i.test(msg)) {
+    return 'Khóa OPENAI_API_KEY không hợp lệ hoặc đã hết hiệu lực. Vui lòng kiểm tra lại OPENAI_API_KEY trong Settings > Secrets.';
+  }
+  if (status === 429 || /insufficient_quota|rate_limit/i.test(msg)) {
+    return 'Tài khoản OpenAI đã hết hạn mức (quota) hoặc vượt giới hạn lượt gọi. Vui lòng kiểm tra Billing/Usage của OpenAI.';
+  }
+  if (status === 404 || /model_not_found/i.test(msg)) {
+    return 'Không tìm thấy mô hình OpenAI được cấu hình. Vui lòng kiểm tra OPENAI_MODEL hoặc quyền truy cập mô hình.';
+  }
+  return msg || 'Lỗi kết nối OpenAI (ChatGPT).';
+}
+
+function formatClaudeError(status, rawMsg) {
+  const msg = String(rawMsg || '').trim();
+  if (status === 401 || /authentication_error|invalid x-api-key/i.test(msg)) {
+    return 'Khóa ANTHROPIC_API_KEY không hợp lệ. Vui lòng kiểm tra lại ANTHROPIC_API_KEY trong Settings > Secrets.';
+  }
+  if (status === 429 || /rate_limit|credit balance/i.test(msg)) {
+    return 'Tài khoản Anthropic (Claude) hết hạn mức hoặc vượt giới hạn lượt gọi. Vui lòng kiểm tra lại tài khoản Claude.';
+  }
+  return msg || 'Lỗi kết nối Anthropic (Claude).';
+}
+
+function extractOpenAiText(data) {
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : ''))
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
 app.get('/api/ai/status', (_req, res) => {
   res.json({
     providers: {
-      gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
-      openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
-      claude: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+      gemini: Boolean(getProviderKey('gemini')),
+      openai: Boolean(getProviderKey('openai')),
+      claude: Boolean(getProviderKey('claude')),
     },
   });
 });
@@ -134,10 +213,13 @@ app.post('/api/ai/edit', async (req, res) => {
         return res.status(mapped.status).json({ error: mapped.message });
       }
     } else if (provider === 'openai') {
-      const apiKey = process.env.OPENAI_API_KEY?.trim();
+      const apiKey = getProviderKey('openai');
       if (!apiKey) {
+        const hasGemini = Boolean(getProviderKey('gemini'));
         return res.status(503).json({
-          error: 'Chưa cấu hình OPENAI_API_KEY trong Settings > Secrets. Vui lòng chọn Google Gemini để biên tập ngay hoặc thêm khóa OpenAI vào máy chủ.',
+          error: hasGemini
+            ? 'Chưa cấu hình OPENAI_API_KEY trong Settings > Secrets. Hãy thêm OPENAI_API_KEY hoặc chọn Google Gemini để biên tập ngay.'
+            : 'Chưa cấu hình OPENAI_API_KEY trong Settings > Secrets của ứng dụng. Hãy thêm khóa OpenAI vào Settings > Secrets rồi thử lại.',
         });
       }
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -147,23 +229,27 @@ app.post('/api/ai/edit', async (req, res) => {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+          model: readEnvKey('OPENAI_MODEL') || 'gpt-4o-mini',
           messages: [{ role: 'user', content: prompt }],
         }),
+        signal: AbortSignal.timeout(45000),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         return res.status(r.status >= 400 && r.status < 600 ? r.status : 502).json({
-          error: j?.error?.message || 'Lỗi kết nối OpenAI (ChatGPT).',
+          error: formatOpenAiError(r.status, j?.error?.message),
         });
       }
-      text = (j?.choices?.[0]?.message?.content || '').trim();
+      text = extractOpenAiText(j);
       cut = j?.choices?.[0]?.finish_reason === 'length';
     } else {
-      const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+      const apiKey = getProviderKey('claude');
       if (!apiKey) {
+        const hasGemini = Boolean(getProviderKey('gemini'));
         return res.status(503).json({
-          error: 'Chưa cấu hình ANTHROPIC_API_KEY trong Settings > Secrets. Vui lòng chọn Google Gemini để biên tập ngay hoặc thêm khóa Claude vào máy chủ.',
+          error: hasGemini
+            ? 'Chưa cấu hình ANTHROPIC_API_KEY trong Settings > Secrets. Hãy thêm ANTHROPIC_API_KEY hoặc chọn Google Gemini để biên tập ngay.'
+            : 'Chưa cấu hình ANTHROPIC_API_KEY trong Settings > Secrets của ứng dụng. Hãy thêm khóa Claude vào Settings > Secrets rồi thử lại.',
         });
       }
       const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -174,15 +260,16 @@ app.post('/api/ai/edit', async (req, res) => {
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514',
+          model: readEnvKey('ANTHROPIC_MODEL') || 'claude-sonnet-4-20250514',
           max_tokens: 8192,
           messages: [{ role: 'user', content: prompt }],
         }),
+        signal: AbortSignal.timeout(45000),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         return res.status(r.status >= 400 && r.status < 600 ? r.status : 502).json({
-          error: j?.error?.message || 'Lỗi kết nối Anthropic (Claude).',
+          error: formatClaudeError(r.status, j?.error?.message),
         });
       }
       text = Array.isArray(j?.content)
@@ -197,6 +284,9 @@ app.post('/api/ai/edit', async (req, res) => {
 
     res.json({ text, cut, provider });
   } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return res.status(504).json({ error: 'Kết nối tới máy chủ AI quá thời gian chờ. Vui lòng thử lại.' });
+    }
     res.status(500).json({ error: err?.message || 'Có lỗi xảy ra khi kết nối AI.' });
   }
 });
