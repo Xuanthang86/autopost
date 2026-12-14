@@ -15,7 +15,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Be Vietnam P
 .wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 20px}
 .site-header{background:var(--head-bg);color:#fff;padding:16px 0;box-shadow:0 2px 12px rgba(37,99,235,.16)}
 .header-inner{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
-.brand h1{font-size:24px;line-height:1.25;margin:0;color:#fff}
+.brand h1{font-size:32px;line-height:1.2;margin:0;color:#fff;letter-spacing:-.01em}
 .brand p{margin:4px 0 0;font-size:14px;line-height:1.45;color:rgba(255,255,255,.92);max-width:720px}
 .guide-bar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;box-shadow:0 1px 3px rgba(22,36,61,.04)}
 .guide-bar>span{font-size:14px;color:var(--mute);font-weight:500}
@@ -23,14 +23,18 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Be Vietnam P
 main.wrap{flex:1;padding:24px 20px 92px}
 .setup-grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:stretch}
 .setup-grid>section{margin-top:0;height:100%}
-.posts-wrap{margin-top:16px}
+.posts-wrap{margin-top:16px;padding:14px}
 .posts-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .posts-head h2{margin:0}
 #post-count{font-size:14px;font-weight:500;color:var(--mute)}
-#list{display:grid;grid-template-columns:1fr;gap:16px;align-items:start;margin-top:12px}
-#list>article{margin-top:0}
-#list article textarea{overflow-y:hidden;resize:none}
-.posts-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+#compact-lines{padding:5px 10px;font-size:13px}
+#compact-lines[hidden]{display:none}
+#list{display:grid;grid-template-columns:1fr;gap:12px;align-items:start;margin-top:10px}
+.list-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+#list article{margin-top:0;padding:14px}
+#list article h2{margin:0 0 8px}
+#list article textarea{overflow-y:hidden;resize:none;font-size:14.5px;line-height:1.48;padding:8px 10px;min-height:110px;margin-bottom:6px}
+.posts-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 h1{font-size:26px;margin:0}h2{font-size:18px;margin:0 0 10px}p{color:var(--mute);margin:4px 0 10px}
 section,article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px;box-shadow:0 1px 3px rgba(22,36,61,.04)}
 input,textarea,button,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 11px;font-size:16px;max-width:100%;min-width:0}
@@ -57,7 +61,17 @@ button.danger:hover:not(:disabled){background:#a81f1f;border-color:#a81f1f;color
 .chk>span{min-width:0;overflow-wrap:anywhere}
 .post-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .post-when,.post-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.post-when>label:not(.chk){display:inline-flex;align-items:center;gap:6px}
+.row>label:not(.chk),.post-when>label:not(.chk){display:inline-flex;align-items:center;gap:6px}
+.date-box{position:relative;display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-width:154px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 11px;font-size:16px;line-height:1.65;cursor:pointer}
+.field>.date-box{width:100%}
+.date-box:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.date-box.dis{opacity:.6;cursor:not-allowed;background:var(--bg)}
+.date-txt{color:var(--ink);white-space:nowrap}
+.date-txt.empty{color:var(--mute)}
+.date-ico{flex:none;color:var(--mute);display:inline-flex;align-items:center}
+.date-box input[type=date]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;border:0;padding:0;z-index:2}
+.date-box input[type=date]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.date-box.dis input[type=date]{cursor:not-allowed}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px;align-items:start}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field>span,.field>label{font-size:13.5px;color:var(--mute)}
@@ -93,6 +107,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:500;color:#19376
 input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var(--blue);color:var(--blue)}
 .site-footer{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--foot-bg);color:var(--foot-ink);border-top:1px solid #cbd8eb;padding:11px 0 calc(11px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(22,36,61,.06)}
 .footer-inner{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--foot-ink)}
+.footer-inner strong{font-size:15px}
 .footer-links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .modal-back{position:fixed;inset:0;z-index:100;background:rgba(15,23,36,.48);display:flex;align-items:center;justify-content:center;padding:16px}
 .modal-back[hidden]{display:none}
@@ -104,12 +119,13 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
 @media(min-width:980px){
   .setup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   #list{grid-template-columns:repeat(2,minmax(0,1fr))}
-  textarea{min-height:150px}
+  #bulk,#result{min-height:150px}
 }
 @media(max-width:979px) and (min-width:601px){
   .wrap{max-width:780px;padding:0 16px}
   main.wrap{padding:20px 16px 96px}
   .header-inner{align-items:flex-start}
+  .brand h1{font-size:28px}
   .dayrow{grid-template-columns:1fr 1fr}
   .footer-inner{justify-content:center;text-align:center}
 }
@@ -117,7 +133,7 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
   .wrap{padding:0 10px}
   main.wrap{padding:16px 10px 28px}
   .site-header{padding:12px 0}
-  .brand h1{font-size:21px}
+  .brand h1{font-size:25px}
   .guide-bar{padding:12px}
   .guide-actions{width:100%}
   .guide-actions a.btn{flex:1 1 100%}
@@ -125,8 +141,8 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
   .row,.post-foot,.post-when,.post-acts,.posts-actions{flex-direction:column;align-items:stretch}
   .row>label:not(.chk),.post-when>label:not(.chk){display:flex;flex-direction:column;align-items:stretch;gap:4px}
   .grid,.dayrow{grid-template-columns:1fr}
-  .row input:not([type=checkbox]):not([type=file]),.row select,.post-when input:not([type=checkbox]){display:block;width:100%!important}
-  .row input[type=date],.row input[type=time],.post-when input[type=date],.post-when input[type=time],.field input[type=date]{-webkit-appearance:none;appearance:none;min-height:44px}
+  .row input:not([type=checkbox]):not([type=file]),.row select,.post-when input:not([type=checkbox]),.row .date-box,.post-when .date-box{display:flex;width:100%!important}
+  .row input[type=date],.row input[type=time],.post-when input[type=date],.post-when input[type=time],.field input[type=date],.date-box{-webkit-appearance:none;appearance:none;min-height:44px}
   button,a.btn{min-height:44px}
   .combo-btn,.combo-done,.modal-x{min-height:0}
   .combo-opt{min-height:38px}
@@ -226,7 +242,7 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
 <datalist id="golden-hours"></datalist>
 
 <section class="posts-wrap">
-  <div class="posts-head"><h2>Danh sách bài viết <span id="post-count"></span></h2></div>
+  <div class="posts-head"><h2>Danh sách bài viết <span id="post-count"></span></h2><button type="button" id="compact-lines" hidden>Thu gọn dòng trống</button></div>
   <p id="empty-list">Chưa có bài viết nào. Dán nội dung vào mục “Thêm nội dung bài viết” hoặc bấm “Thêm bài trống”.</p>
   <div id="list"></div>
   <div class="posts-actions">
@@ -274,6 +290,32 @@ const parseHours=(s,sort=false)=>{
   const list=String(s||"").split(",").map(x=>x.trim()).filter(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)).map(x=>x.padStart(5,"0"));
   return sort?[...new Set(list)].sort():list;
 };
+const DATE_DESC=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");
+const DATE_DIS_DESC=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"disabled");
+const fmtDMY=iso=>{const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}/${m[2]}/${m[1]}`:""};
+function enhanceDate(inp){
+  if(!inp||inp.dataset.dmy||!DATE_DESC||!DATE_DIS_DESC)return inp;
+  inp.dataset.dmy="1";
+  const box=document.createElement("span");box.className="date-box";
+  const txt=document.createElement("span");txt.className="date-txt";
+  const ico=document.createElement("span");ico.className="date-ico";ico.setAttribute("aria-hidden","true");
+  ico.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  inp.parentNode.insertBefore(box,inp);box.append(txt,ico,inp);
+  const sync=()=>{
+    const dmy=fmtDMY(DATE_DESC.get.call(inp));
+    txt.textContent=dmy||"dd/mm/yyyy";
+    txt.classList.toggle("empty",!dmy);
+    box.classList.toggle("dis",DATE_DIS_DESC.get.call(inp));
+  };
+  Object.defineProperty(inp,"value",{configurable:true,get(){return DATE_DESC.get.call(this)},set(v){DATE_DESC.set.call(this,v);sync()}});
+  Object.defineProperty(inp,"disabled",{configurable:true,get(){return DATE_DIS_DESC.get.call(this)},set(v){DATE_DIS_DESC.set.call(this,v);sync()}});
+  inp.addEventListener("input",sync);
+  inp.addEventListener("change",sync);
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();try{inp.showPicker?.()}catch(x){}}});
+  if(/Firefox/i.test(navigator.userAgent))inp.addEventListener("click",()=>{try{inp.showPicker?.()}catch(x){}});
+  sync();
+  return inp;
+}
 
 let delIdx=-1;
 function openDel(i){
@@ -292,16 +334,30 @@ $("del-confirm").onclick=()=>{if(delIdx>=0&&delIdx<posts.length){posts.splice(de
 
 const autoGrow=el=>{
   if(!el)return;
-  el.style.height="auto";
-  el.style.height=Math.max(130,el.scrollHeight+2)+"px";
+  const x=window.scrollX,y=window.scrollY;
+  el.style.height="0px";
+  el.style.height=Math.max(110,el.scrollHeight+2)+"px";
+  if(window.scrollX!==x||window.scrollY!==y)window.scrollTo(x,y);
 };
 window.addEventListener("resize",()=>document.querySelectorAll("#list textarea").forEach(autoGrow));
 document.fonts?.ready?.then(()=>document.querySelectorAll("#list textarea").forEach(autoGrow));
+const mqDesktop=window.matchMedia("(min-width:980px)");
+mqDesktop.addEventListener?.("change",()=>render());
+function syncCompactBtn(){$("compact-lines").hidden=!posts.some(p=>!p.done&&/\n[ \t]*\n/.test(p.text||""))}
+$("compact-lines").onclick=()=>{
+  posts.forEach(p=>{if(!p.done&&p.text)p.text=p.text.replace(/[ \t]+\n/g,"\n").replace(/\n{2,}/g,"\n").trim()});
+  render();
+};
 
 function render(){
-  $("list").textContent="";
+  const listEl=$("list");
+  listEl.textContent="";
   $("post-count").textContent=posts.length?`(${posts.length} bài)`:"";
   $("empty-list").hidden=posts.length>0;
+  syncCompactBtn();
+  const useCols=mqDesktop.matches&&posts.length>1;
+  const cols=useCols?[document.createElement("div"),document.createElement("div")]:null;
+  if(cols){cols.forEach(c=>{c.className="list-col";listEl.append(c)})}
   const defHour=parseHours($("hours").value,true)[0]||"08:00";
   posts.forEach((p,i)=>{
     const a=document.createElement("article");
@@ -310,7 +366,7 @@ function render(){
     <div class="post-foot"><div class="post-when"><label>Ngày đăng <input type="date" data-f="date"></label><label>Giờ đăng <input type="time" data-f="time" list="golden-hours"></label><label class="chk"><input type="checkbox" data-f="now"><span>Đăng ngay</span></label></div>
     <div class="post-acts"><button type="button" data-a="up">Lên trên</button><button type="button" data-a="del">Xóa bài</button></div></div><div class="status"></div>`;
     const h2=a.querySelector("h2"),t=a.querySelector("textarea"),f=a.querySelector("[data-f=files]"),
-      dateInp=a.querySelector("[data-f=date]"),timeInp=a.querySelector("[data-f=time]"),nowInp=a.querySelector("[data-f=now]"),
+      dateInp=enhanceDate(a.querySelector("[data-f=date]")),timeInp=a.querySelector("[data-f=time]"),nowInp=a.querySelector("[data-f=now]"),
       s=a.querySelector("div.status"),okb=a.querySelector("[data-k=ok]"),ref=a.querySelector("[data-k=ref]");
     const setTitle=()=>{h2.textContent=`Bài ${i+1}`+(p.draft?" (bản nháp, chờ duyệt)":"")};
     t.value=p.text;
@@ -323,7 +379,7 @@ function render(){
     const syncTime=()=>{p.time=dateInp.value&&timeInp.value?`${dateInp.value}T${timeInp.value}`:"";save()};
     okb.onchange=()=>{p.draft=!okb.checked;setTitle();save()};
     ref.onchange=()=>{p.ref=ref.checked;save()};
-    t.oninput=()=>{p.text=t.value;autoGrow(t);if(p.variant){p.draft=true;okb.checked=false;setTitle()}save()};
+    t.oninput=()=>{p.text=t.value;autoGrow(t);syncCompactBtn();if(p.variant){p.draft=true;okb.checked=false;setTitle()}save()};
     dateInp.onchange=()=>{
       if(!dateInp.value){timeInp.value=""}
       else if(!timeInp.value){timeInp.value=defHour}
@@ -345,7 +401,7 @@ function render(){
     a.querySelector("[data-a=del]").onclick=()=>openDel(i);
     dateInp.disabled=timeInp.disabled=p.now;
     if(busy||p.done)a.querySelectorAll("input,textarea,button").forEach(x=>x.disabled=true);
-    $("list").append(a);
+    (cols?cols[i%2]:listEl).append(a);
     autoGrow(t);
   });
   requestAnimationFrame(()=>document.querySelectorAll("#list textarea").forEach(autoGrow));
@@ -353,8 +409,8 @@ function render(){
 }
 
 function split(raw){
-  const s=raw.normalize("NFC").replace(/\r\n?/g,"\n").replace(/\u00a0/g," ");
-  const cleanEdge=x=>x.replace(/^(?:[ \t]*[-–—]{3,}[ \t]*(?:\n|$))+|(?:(?:\n|^)[ \t]*[-–—]{3,}[ \t]*)+$/g,"").trim();
+  const s=raw.normalize("NFC").replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").replace(/[ \t]+\n/g,"\n");
+  const cleanEdge=x=>x.replace(/^(?:[ \t]*[-–—]{3,}[ \t]*(?:\n|$))+|(?:(?:\n|^)[ \t]*[-–—]{3,}[ \t]*)+$/g,"").replace(/\n{3,}/g,"\n\n").trim();
   const splitByHead=re=>{
     const hits=[...s.matchAll(re)];
     if(!hits.length)return null;
@@ -386,7 +442,7 @@ function addText(raw){
 $("split").onclick=()=>{if(!$("bulk").value.trim())return say("imsg","Hãy dán nội dung bài viết vào ô trên trước khi tách.","bad");addText($("bulk").value);$("bulk").value=""};
 $("add").onclick=()=>{posts.push(mk());render()};
 $("doc").onchange=async e=>{const f=e.target.files[0];if(!f)return;
-  try{$("bulk").value=/\.docx$/i.test(f.name)?(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.replace(/\n\n/g,"\n"):await f.text();
+  try{$("bulk").value=/\.docx$/i.test(f.name)?(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.replace(/\r\n?/g,"\n").replace(/[ \t]+\n/g,"\n").replace(/\n\n/g,"\n"):await f.text();
   say("imsg","Đã đọc tệp. Xem lại rồi bấm “Tách thành các bài”.")}catch(x){say("imsg","Không đọc được tệp này. Hãy sao chép nội dung và dán vào ô trên.","bad")}};
 $("allimg").onchange=e=>{let skip=0;
   [...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,"vi",{numeric:true})).forEach(f=>{
@@ -494,6 +550,8 @@ function syncConsec(){
 }
 try{$("consecutive").checked=localStorage.getItem("fp_consec")==="1"}catch(e){}
 syncConsec();
+enhanceDate($("start"));
+enhanceDate($("pick-day"));
 if(!$("start").value)$("start").value=fmtDate(new Date());
 if(!$("pick-day").value)$("pick-day").value=fmtDate(new Date());
 $("consecutive").onchange=()=>{
