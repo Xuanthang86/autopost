@@ -3,59 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chính sách quyền riêng tư — Lịch đăng bài Fanpage</title>
+<title>Chính sách quyền riêng tư — Công cụ lên lịch đăng bài</title>
+<meta name="description" content="Chính sách quyền riêng tư và hướng dẫn xóa dữ liệu của Công cụ lên lịch đăng bài.">
 <link rel="icon" type="image/png" href="public/favicon.png">
 <link rel="apple-touch-icon" href="public/favicon.png">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#14233b;--mute:#5a6b82;--line:#d5dee9;--blue:#1a5fd0}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1724;--card:#182335;--ink:#e8eef7;--mute:#9fb0c6;--line:#2c3b52;--blue:#4d8df0}}
+:root{color-scheme:light;--bg:#f4f7fb;--card:#ffffff;--ink:#16243d;--mute:#5a6b82;--line:#dbe4f0;--blue:#2563eb;--head-bg:linear-gradient(135deg,#d7e7fd 0%,#e5effe 50%,#cce0fc 100%);--foot-bg:#e6eef9;--foot-ink:#273b56}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 "Be Vietnam Pro",system-ui,sans-serif}
-main{max-width:740px;margin:24px auto;padding:0 16px 48px}
-article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px}
-h1{font-size:24px;margin:0 0 12px}
-h2{font-size:18px;margin:20px 0 8px}
-p,li{color:var(--ink);text-align:justify;text-justify:inter-word}
-li{margin:6px 0}
-#contact-line{text-align:left}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 "Be Vietnam Pro",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+.site-wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 20px}
+.site-header{position:sticky;top:0;z-index:45;background:var(--head-bg);color:var(--ink);padding:14px 0;border-top:4px solid var(--blue);border-bottom:1px solid #b6cde9;box-shadow:0 4px 16px rgba(19,42,84,.10)}
+.header-inner{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:16px;text-decoration:none;color:inherit}
+.brand:hover{text-decoration:none}
+.brand-logo{flex:none;display:inline-flex;align-items:center;justify-content:center}
+.brand-logo img{display:block;height:74px;width:auto;filter:drop-shadow(0 0 8px rgba(255,255,255,.85)) drop-shadow(0 5px 12px rgba(19,42,84,.18))}
+.brand-text{min-width:0}
+.brand h1{font-size:32px;line-height:1.18;margin:0;color:#0f264f;letter-spacing:-.015em}
+.brand p{margin:4px 0 0;font-size:14.5px;line-height:1.45;color:#354c6e;max-width:860px;text-align:left}
+main.doc-main{flex:1;width:100%;max-width:820px;margin:24px auto 0;padding:0 20px 92px}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px 26px;box-shadow:0 1px 3px rgba(22,36,61,.04)}
+article h1{font-size:24px;line-height:1.3;margin:0 0 8px;color:#0f264f}
+article h2{font-size:18px;margin:22px 0 8px;color:#16243d}
+article p,article li{color:var(--ink);text-align:justify;text-justify:inter-word;margin:8px 0}
+article ul{margin:8px 0;padding-left:22px}
+article li{margin:6px 0}
 .mute{color:var(--mute)}
-a{color:var(--blue)}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:#eef2f6;padding:2px 6px;border-radius:4px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+.actions{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-weight:500;font-size:14.5px;line-height:1.35;background:#e8effa;border:1px solid #bfd0ea;color:#19376d;border-radius:8px;padding:9px 15px;text-decoration:none;box-shadow:0 1px 2px rgba(22,36,61,.06);transition:background-color .15s,border-color .15s,color .15s}
+a.btn:hover{background:#dce7f8;border-color:var(--blue);color:var(--blue);text-decoration:none}
+a.btn.main{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.22)}
+a.btn.main:hover{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.site-footer{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--foot-bg);color:var(--foot-ink);border-top:1px solid #cbd8eb;padding:11px 0 calc(11px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(22,36,61,.06)}
+.footer-inner{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;font-size:13.5px;color:var(--foot-ink)}
+.footer-inner strong{font-size:15px}
+.footer-links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+@media(max-width:979px) and (min-width:601px){
+  .site-wrap{max-width:780px;padding:0 16px}
+  main.doc-main{padding:0 16px 96px}
+  .brand-logo img{height:66px}
+  .brand h1{font-size:28px}
+  .footer-inner{justify-content:center;text-align:center}
+}
+@media(max-width:600px){
+  .site-wrap{padding:0 10px}
+  .site-header{padding:10px 0}
+  .brand{gap:11px;align-items:center}
+  .brand-logo img{height:50px}
+  .brand h1{font-size:22px}
+  .brand p{font-size:13px;line-height:1.38}
+  main.doc-main{margin-top:16px;padding:0 10px 28px}
+  article{padding:16px}
+  a.btn{width:100%;min-height:44px}
+  .site-footer{position:static;box-shadow:none;padding:14px 0 calc(14px + env(safe-area-inset-bottom,0px))}
+  .footer-inner{flex-direction:column;justify-content:center;text-align:center;font-size:13px;gap:8px}
+  .footer-links{justify-content:center}
+}
 </style>
 </head>
 <body>
-<main>
+<header class="site-header"><div class="site-wrap header-inner">
+  <a class="brand" href="./">
+    <div class="brand-logo"><img src="public/logo-mark.png" alt="Logo Công cụ lên lịch đăng bài"></div>
+    <div class="brand-text">
+      <h1>Công cụ lên lịch đăng bài</h1>
+      <p>Kết nối Fanpage, chuẩn bị nội dung và tải ảnh hàng loạt rồi tự động hẹn giờ đăng bài lên Facebook.</p>
+    </div>
+  </a>
+</div></header>
+
+<main class="doc-main">
 <article>
-<h1>Chính sách quyền riêng tư</h1>
-<p class="mute">Áp dụng cho công cụ <strong>Lịch đăng bài Fanpage</strong>.</p>
+  <h1>Chính sách quyền riêng tư</h1>
+  <p class="mute">Áp dụng cho <strong>Công cụ lên lịch đăng bài</strong>.</p>
 
-<h2>1. Dữ liệu công cụ tiếp nhận và xử lý</h2>
-<p>Công cụ “Lịch đăng bài Fanpage” chạy trực tiếp trong trình duyệt của bạn và không có máy chủ lưu trữ dữ liệu bài viết hay tài khoản riêng.</p>
-<p>Khi bạn bấm “Đăng nhập bằng Facebook” và cấp quyền, công cụ nhận danh sách Fanpage bạn chọn quản lý cùng mã truy cập trang (Page access token) để thực hiện lệnh đăng bài hoặc lên lịch đăng bài theo đúng thao tác của bạn. Công cụ không lưu mã truy cập sau khi bạn đóng trang; nội dung và hình ảnh được trình duyệt gửi trực tiếp tới hệ thống Facebook Graph API.</p>
-<p>Nội dung bài viết nháp, giờ hẹn đăng và trạng thái bài được lưu tạm trong bộ nhớ trình duyệt (<code>localStorage</code>) trên chính thiết bị của bạn để tránh mất dữ liệu khi tải lại trang. Nếu bạn sử dụng tính năng “Tự động biên tập”, phần văn bản bạn chọn sẽ được gửi tới API của Anthropic bằng khóa API do chính bạn nhập.</p>
-<p>Facebook (Meta) và nhà cung cấp hạ tầng lưu trữ trang web (ví dụ Cloudflare) có thể ghi nhận nhật ký truy cập kỹ thuật theo chính sách quyền riêng tư riêng của họ.</p>
+  <h2>1. Dữ liệu công cụ tiếp nhận và xử lý</h2>
+  <p><strong>Công cụ lên lịch đăng bài</strong> hoạt động trực tiếp trên trình duyệt của bạn và không có máy chủ hay cơ sở dữ liệu trung gian để lưu trữ bài viết, hình ảnh, mã truy cập hoặc thông tin tài khoản của người dùng.</p>
+  <p>Khi bạn kết nối Fanpage (bằng mã truy cập Access Token hoặc nút Đăng nhập 1 chạm bằng Facebook), công cụ chỉ tiếp nhận danh sách Fanpage bạn quản lý và mã truy cập tương ứng trong phiên làm việc của trình duyệt để thực hiện việc đăng ngay hoặc hẹn giờ đăng bài theo đúng thao tác của bạn. Nội dung bài viết, hình ảnh và lịch đăng được trình duyệt gửi trực tiếp tới hệ thống Facebook Graph API.</p>
+  <p>Để tránh mất dữ liệu khi tải lại trang, nội dung văn bản, bản nháp, lịch ngày giờ, cấu hình dịp đăng và trạng thái duyệt bài được lưu tạm trong bộ nhớ cục bộ của trình duyệt (<code>localStorage</code>) ngay trên thiết bị của bạn. Các tệp hình ảnh bạn chọn chỉ nằm tạm trong bộ nhớ trình duyệt trong phiên làm việc hiện tại và không được tải lên máy chủ riêng nào.</p>
+  <p>Nếu bạn sử dụng tính năng <strong>Biên tập thành bài mới</strong> qua kết nối API trực tiếp (hỗ trợ <strong>Google Gemini</strong>, <strong>OpenAI ChatGPT</strong> hoặc <strong>Anthropic Claude</strong>), chỉ nội dung bài viết và yêu cầu biên tập bạn chọn mới được trình duyệt gửi tới API của nhà cung cấp AI tương ứng bằng chính khóa API do bạn nhập. Nếu bạn chọn mở AI qua tab trình duyệt, câu lệnh chỉ được sao chép hoặc mở theo thao tác của bạn.</p>
+  <p>Nhà cung cấp hạ tầng lưu trữ trang web, Facebook (Meta) hoặc các dịch vụ AI mà bạn chủ động kết nối có thể ghi nhận nhật ký truy cập kỹ thuật theo chính sách quyền riêng tư riêng của từng đơn vị.</p>
 
-<h2>2. Hướng dẫn xóa dữ liệu</h2>
-<p>Bạn có thể xóa toàn bộ dữ liệu đã lưu bất kỳ lúc nào bằng các bước sau:</p>
-<ul>
-<li>Xóa dữ liệu trang web (Site Data / <code>localStorage</code>) trong phần cài đặt của trình duyệt đang sử dụng.</li>
-<li>Thu hồi quyền truy cập của ứng dụng trong phần <strong>Cài đặt &amp; quyền riêng tư &rarr; Cài đặt &rarr; Tích hợp doanh nghiệp (hoặc Ứng dụng và trang web)</strong> trên tài khoản Facebook của bạn.</li>
-</ul>
-<p id="contact-line">Nếu cần hỗ trợ về quyền riêng tư hoặc xóa dữ liệu, vui lòng liên hệ quản trị viên của trang web này.</p>
-<p><a href="./">Quay lại công cụ Lịch đăng bài Fanpage</a></p>
+  <h2>2. Bảo mật khóa và hướng dẫn xóa dữ liệu</h2>
+  <p>Bạn toàn quyền kiểm soát và có thể xóa toàn bộ dữ liệu đã lưu bất kỳ lúc nào bằng các bước sau:</p>
+  <ul>
+    <li>Xóa dữ liệu trang web (Site Data / <code>localStorage</code>) trong phần cài đặt của trình duyệt đang sử dụng để xóa sạch nội dung bài viết, lịch hẹn và cấu hình đã lưu tạm trên thiết bị.</li>
+    <li>Thu hồi quyền truy cập của ứng dụng trên Facebook tại mục <strong>Cài đặt &amp; quyền riêng tư &rarr; Cài đặt &rarr; Tích hợp doanh nghiệp (hoặc Ứng dụng và trang web)</strong>.</li>
+    <li>Nếu bạn đã sử dụng mã truy cập Facebook hoặc khóa API của công cụ AI và muốn ngừng dùng, hãy thu hồi hoặc tạo mới mã/khóa đó trực tiếp trong Meta Business Suite hoặc trang quản lý API của nhà cung cấp tương ứng.</li>
+  </ul>
+
+  <div class="actions">
+    <a class="btn main" href="./">&larr; Quay lại Công cụ lên lịch đăng bài</a>
+  </div>
 </article>
 </main>
-<script src="config.js"></script>
-<script>
-const email = window.CAUHINH && window.CAUHINH.email ? String(window.CAUHINH.email).trim() : "";
-if (email) {
-  const el = document.getElementById("contact-line");
-  el.textContent = "Nếu cần hỗ trợ về quyền riêng tư hoặc xóa dữ liệu, vui lòng liên hệ: ";
-  const a = document.createElement("a");
-  a.href = "mailto:" + email;
-  a.textContent = email;
-  el.append(a, ".");
-}
-</script>
+
+<footer class="site-footer"><div class="site-wrap footer-inner">
+  <strong>Công cụ lên lịch đăng bài</strong>
+  <div class="footer-links">
+    <a href="./">Công cụ chính</a>
+    <a href="huong-dan.html">Xem hướng dẫn</a>
+    <a href="privacy.html">Chính sách quyền riêng tư</a>
+  </div>
+</div></footer>
 </body>
 </html>
