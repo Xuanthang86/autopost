@@ -337,10 +337,68 @@ input[type=file]::file-selector-button:hover{background:#dce7f8;border-color:var
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id), API="https://graph.facebook.com/v26.0/";
-let posts=[], busy=false;
-const mk=(text="",src=null)=>({text,time:"",now:false,files:src?[...src.files]:[],done:false,msg:"",sentIds:[]});
+let posts=[], busy=false, mediaDbPromise=null, mediaLoaded=false;
+const uid=()=>"m_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,8);
+const fileIds=new WeakMap();
+function openMediaDB(){
+  if(mediaDbPromise)return mediaDbPromise;
+  if(typeof indexedDB==="undefined")return mediaDbPromise=Promise.resolve(null);
+  mediaDbPromise=new Promise(res=>{
+    try{
+      const req=indexedDB.open("fp_media",1);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        if(!db.objectStoreNames.contains("files"))db.createObjectStore("files",{keyPath:"id"});
+      };
+      req.onsuccess=()=>res(req.result);
+      req.onerror=()=>res(null);
+    }catch(e){res(null)}
+  });
+  return mediaDbPromise;
+}
+function persistMediaFiles(items){
+  if(!items.length)return Promise.resolve();
+  return openMediaDB().then(db=>{
+    if(!db)return;
+    return new Promise(res=>{
+      try{
+        const tx=db.transaction("files","readwrite");
+        const st=tx.objectStore("files");
+        items.forEach(({id,file})=>st.put({id,name:file.name||"image.jpg",type:file.type||"image/jpeg",lastModified:file.lastModified||Date.now(),blob:file}));
+        tx.oncomplete=tx.onerror=tx.onabort=()=>res();
+      }catch(e){res()}
+    });
+  });
+}
+function attachFiles(p,fileList){
+  const list=[...(fileList||[])];
+  if(!list.length)return;
+  p.fileIds=Array.isArray(p.fileIds)?p.fileIds:[];
+  const toSave=[];
+  list.forEach(file=>{
+    let id=fileIds.get(file);
+    if(!id){id=uid();fileIds.set(file,id);toSave.push({id,file})}
+    p.files.push(file);
+    p.fileIds.push(id);
+  });
+  persistMediaFiles(toSave);
+}
+function pruneMediaStore(){
+  if(!mediaLoaded)return;
+  const keep=new Set(posts.flatMap(p=>Array.isArray(p.fileIds)?p.fileIds:[]));
+  openMediaDB().then(db=>{
+    if(!db)return;
+    try{
+      const tx=db.transaction("files","readwrite");
+      const st=tx.objectStore("files");
+      const req=st.getAllKeys();
+      req.onsuccess=()=>{(req.result||[]).forEach(k=>{if(!keep.has(k))st.delete(k)})};
+    }catch(e){}
+  });
+}
+const mk=(text="",src=null)=>({text,time:"",now:false,files:src?[...src.files]:[],fileIds:src&&Array.isArray(src.fileIds)?[...src.fileIds]:[],done:false,msg:"",sentIds:[]});
 const say=(id,t,c="")=>{$(id).textContent=t;$(id).className="status "+c};
-function save(){try{localStorage.setItem("fp",JSON.stringify(posts.map(({files,prevText,msgTone,...p})=>p)))}catch(e){}}
+function save(){try{localStorage.setItem("fp",JSON.stringify(posts.map(({files,prevText,msgTone,...p})=>({...p,fileIds:mediaLoaded?files.map(f=>fileIds.get(f)).filter(Boolean):(Array.isArray(p.fileIds)?p.fileIds:[])}))))}catch(e){}}
 
 const pad2=n=>String(n).padStart(2,"0");
 const fmtDate=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
@@ -392,7 +450,7 @@ $("del-x").onclick=closeDel;
 $("del-cancel").onclick=closeDel;
 $("del-modal").onclick=e=>{if(e.target===$("del-modal"))closeDel()};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(!$("del-modal").hidden)closeDel();if(!$("send-modal").hidden)closeSendModal()}});
-$("del-confirm").onclick=()=>{if(delIdx>=0&&delIdx<posts.length){posts.splice(delIdx,1);render()}closeDel()};
+$("del-confirm").onclick=()=>{if(delIdx>=0&&delIdx<posts.length){posts.splice(delIdx,1);render();pruneMediaStore()}closeDel()};
 
 const UNI_STYLES={
   bold:{U:0x1D5D4,L:0x1D5EE,D:0x1D7EC},
@@ -590,7 +648,7 @@ function render(){
       syncTime();
     };
     nowInp.onchange=()=>{p.now=nowInp.checked;dateInp.disabled=timeInp.disabled=busy||p.done||p.now;save()};
-    f.onchange=()=>{p.files.push(...f.files);render()};
+    f.onchange=()=>{attachFiles(p,f.files);render()};
     p.files.forEach((file,j)=>{
       const wrap=document.createElement("div");wrap.className="thumb-item";
       const im=new Image();
@@ -598,7 +656,7 @@ function render(){
       const del=document.createElement("button");
       del.type="button";del.className="thumb-del";del.innerHTML="&times;";
       del.title="Xóa ảnh này";del.setAttribute("aria-label","Xóa ảnh "+(file.name||j+1));
-      del.onclick=()=>{p.files.splice(j,1);render()};
+      del.onclick=()=>{p.files.splice(j,1);if(Array.isArray(p.fileIds))p.fileIds.splice(j,1);render();pruneMediaStore()};
       wrap.append(im,del);
       a.querySelector(".thumbs").append(wrap);
     });
@@ -678,7 +736,7 @@ $("doc").onchange=async e=>{const f=e.target.files[0];if(!f)return;
 $("allimg").onchange=e=>{let skip=0;
   [...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,"vi",{numeric:true})).forEach(f=>{
     const p=posts[parseInt(f.name.match(/\d+/)?.[0])-1];
-    /^\D{0,6}\d/.test(f.name)&&p&&!p.done?p.files.push(f):skip++});
+    /^\D{0,6}\d/.test(f.name)&&p&&!p.done?attachFiles(p,[f]):skip++});
   render();say("imsg",skip?`${skip} ảnh chưa khớp số bài, hãy thêm tay.`:"Đã chia ảnh vào các bài.",skip?"bad":"ok")};
 
 $("brand-top").onclick=e=>{
@@ -1086,10 +1144,55 @@ $("send").onclick=()=>{
   if(!todo.length)return say("smsg","Chưa có bài hợp lệ. Kiểm tra giờ đăng và duyệt các bản nháp.","bad");
   openSendModal(todo,targets);
 };
-$("clear").onclick=()=>{posts=posts.filter(p=>!p.done);render()};
-try{posts=(JSON.parse(localStorage.getItem("fp"))||[]).filter(p=>p&&typeof p==="object"&&(p.text||"").trim()).map(p=>({...p,files:[],sentIds:Array.isArray(p.sentIds)?p.sentIds:[]}))}catch(e){}
+$("clear").onclick=()=>{posts=posts.filter(p=>!p.done);render();pruneMediaStore()};
+try{posts=(JSON.parse(localStorage.getItem("fp"))||[]).filter(p=>p&&typeof p==="object"&&((p.text||"").trim()||(Array.isArray(p.fileIds)&&p.fileIds.length))).map(p=>({...p,files:[],fileIds:Array.isArray(p.fileIds)?p.fileIds:[],sentIds:Array.isArray(p.sentIds)?p.sentIds:[]}))}catch(e){}
+const restoreTargets=posts.map(p=>[p,[...(p.fileIds||[])]]);
+async function restoreAllMedia(){
+  const need=[...new Set(restoreTargets.flatMap(([,ids])=>ids))];
+  if(!need.length){mediaLoaded=true;pruneMediaStore();return}
+  const db=await openMediaDB();
+  if(!db){mediaLoaded=true;return}
+  const records=await new Promise(res=>{
+    try{
+      const tx=db.transaction("files","readonly");
+      const st=tx.objectStore("files");
+      const map=new Map();
+      let left=need.length;
+      need.forEach(id=>{
+        const req=st.get(id);
+        req.onsuccess=()=>{if(req.result)map.set(id,req.result);if(--left===0)res(map)};
+        req.onerror=()=>{if(--left===0)res(map)};
+      });
+    }catch(e){res(new Map())}
+  });
+  let changed=false;
+  restoreTargets.forEach(([p,origIds])=>{
+    if(!origIds.length)return;
+    const extraFiles=[...p.files],extraIds=extraFiles.map(f=>fileIds.get(f)).filter(Boolean);
+    const restoredFiles=[],restoredIds=[];
+    origIds.forEach(id=>{
+      const rec=records.get(id);
+      if(!rec||!rec.blob){changed=true;return}
+      const f=rec.blob instanceof File?rec.blob:new File([rec.blob],rec.name||"image.jpg",{type:rec.type||"image/jpeg",lastModified:rec.lastModified||Date.now()});
+      fileIds.set(f,id);
+      restoredFiles.push(f);
+      restoredIds.push(id);
+    });
+    if(restoredFiles.length){
+      p.files=[...restoredFiles,...extraFiles];
+      p.fileIds=[...restoredIds,...extraIds];
+      changed=true;
+    }else if(!extraFiles.length){
+      p.fileIds=[];
+    }
+  });
+  mediaLoaded=true;
+  if(changed)render();
+  pruneMediaStore();
+}
 if($("consecutive").checked&&$("start").value&&posts.some(p=>!p.done&&!p.now&&!p.ref&&!p.time))applyConsecSchedule(true);
 else render();
+restoreAllMedia();
 for(const [el,k] of [["appid","app"],["cfg","cfg"]]){let v=q.get(k)||window.CAUHINH?.[k];try{v=v||localStorage.getItem("fp_"+k);if(v)localStorage.setItem("fp_"+k,v)}catch(e){}$(el).value=v||""}
 function loadSDK(){const appId=$("appid").value.trim();if(!appId)return;
   if(window.FB)return FB.init({appId,version:"v26.0"});
