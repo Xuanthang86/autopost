@@ -1,0 +1,265 @@
+import {
+  state,
+  addMediaFiles,
+  updateMediaMeta,
+  deleteMediaItem,
+  getMediaObjectUrl,
+  savePosts,
+  logActivity,
+  emit,
+} from '../state.js';
+import { el, fmtBytes, extractPostIndexFromFilename, icon } from '../utils.js';
+import { pageHeader, emptyState, openLightbox, openModal, confirmDialog, toast } from '../components/ui.js';
+
+export function renderMediaLibrary({ navigate }) {
+  const root = el('div');
+
+  const uploadGroupInp = el('input', {
+    type: 'text',
+    value: 'Chung',
+    placeholder: 'Nhóm ảnh (ví dụ: Khuyến mãi T12)',
+    'aria-label': 'Nhóm tải lên',
+  });
+
+  const fileInput = el('input', {
+    type: 'file',
+    accept: 'image/jpeg,image/png,image/webp,image/gif',
+    multiple: true,
+    hidden: true,
+    onChange: async (e) => {
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      const { added, rejected } = await addMediaFiles(files, uploadGroupInp.value.trim() || 'Chung');
+      if (rejected.length) {
+        toast(
+          `Đã thêm ${added.length} ảnh. Từ chối ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason})`,
+          'warn',
+          7000
+        );
+      } else {
+        toast(`Đã tải lên ${added.length} ảnh vào Thư viện.`, 'ok');
+      }
+      e.target.value = '';
+    },
+  });
+
+  root.appendChild(
+    pageHeader({
+      title: 'Thư viện hình ảnh',
+      subtitle: 'Tải lên, kiểm tra định dạng/kích thước (tối đa 10 MB/ảnh), phân nhóm và gắn ảnh vào bài viết.',
+      actions: [
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          disabled: !state.media.length || !state.posts.length,
+          text: 'Ghép tự động theo số bài',
+          onClick: () => {
+            let matched = 0;
+            const unmatched = [];
+            for (const m of state.media) {
+              const idx = extractPostIndexFromFilename(m.name);
+              const post = idx ? state.posts[idx - 1] : null;
+              if (post && !post.done && post.status !== 'canceled') {
+                if (!post.fileIds.includes(m.id)) {
+                  post.fileIds.push(m.id);
+                  matched++;
+                }
+              } else {
+                unmatched.push(m.name);
+              }
+            }
+            savePosts();
+            logActivity('media', `Ghép tự động ${matched} ảnh`, unmatched.length ? `${unmatched.length} ảnh chưa khớp số bài.` : '', 'ok');
+            toast(
+              unmatched.length
+                ? `Đã ghép ${matched} ảnh. Còn ${unmatched.length} ảnh chưa khớp số thứ tự (bạn có thể bấm "Gắn vào bài" thủ công).`
+                : `Đã ghép thành công ${matched} ảnh vào bài viết.`,
+              unmatched.length ? 'warn' : 'ok',
+              6000
+            );
+            emit('all');
+          },
+        }),
+        el('label', { className: 'btn btn-primary', style: 'cursor:pointer;' }, [
+          icon('upload', 15),
+          'Tải ảnh lên',
+          fileInput,
+        ]),
+      ],
+    })
+  );
+
+  // Filter & Group Toolbar
+  const groups = ['all', ...new Set(state.media.map((m) => m.group || 'Chung'))];
+  root.appendChild(
+    el('div', { className: 'panel', style: 'margin-bottom:16px;' }, [
+      el('div', { className: 'filter-bar', style: 'margin-bottom:0;' }, [
+        el('div', { className: 'filter-group' }, [
+          el('div', { className: 'filter-field' }, [
+            el('span', { className: 'field-label', text: 'Nhóm tải lên:' }),
+            uploadGroupInp,
+          ]),
+          el('label', { className: 'filter-field' }, [
+            el('select', {
+              value: state.mediaFilter.group,
+              'aria-label': 'Lọc theo nhóm ảnh',
+              onChange: (e) => {
+                state.mediaFilter.group = e.target.value;
+                emit('media');
+              },
+            }, groups.map((g) => el('option', { value: g, selected: state.mediaFilter.group === g, text: g === 'all' ? 'Tất cả nhóm' : g }))),
+          ]),
+        ]),
+        el('input', {
+          type: 'search',
+          className: 'filter-search',
+          value: state.mediaFilter.search,
+          placeholder: 'Tìm tên ảnh…',
+          'aria-label': 'Tìm tên ảnh',
+          onInput: (e) => {
+            state.mediaFilter.search = e.target.value;
+            emit('media');
+          },
+        }),
+      ]),
+    ])
+  );
+
+  const q = state.mediaFilter.search.trim().toLowerCase();
+  const filtered = state.media.filter((m) => {
+    if (state.mediaFilter.group !== 'all' && (m.group || 'Chung') !== state.mediaFilter.group) return false;
+    if (q && !m.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    root.appendChild(
+      el('div', { className: 'panel' },
+        emptyState({
+          title: state.media.length ? 'Không có ảnh khớp bộ lọc' : 'Thư viện ảnh đang trống',
+          description: 'Tải lên ảnh JPG, PNG, WebP hoặc GIF (tối đa 10 MB). Đặt tên dạng 1_a.jpg, 2_b.png để tự động ghép vào đúng bài viết.',
+          actionLabel: 'Đi tới Soạn thảo',
+          onAction: () => navigate('composer'),
+        })
+      )
+    );
+    return root;
+  }
+
+  const openAttachModal = (media) => {
+    const editablePosts = state.posts
+      .map((p, idx) => ({ p, idx }))
+      .filter(({ p }) => !p.done && p.status !== 'canceled');
+
+    if (!editablePosts.length) {
+      toast('Chưa có bài viết nào để gắn ảnh. Hãy tạo bài trong mục Soạn thảo trước.', 'warn');
+      return;
+    }
+
+    const sel = el(
+      'select',
+      {},
+      editablePosts.map(({ p, idx }) =>
+        el('option', {
+          value: p.id,
+          text: `Bài ${idx + 1}: ${(p.text || '(Bài trống)').replace(/\s+/g, ' ').slice(0, 54)}`,
+        })
+      )
+    );
+
+    openModal({
+      title: `Gắn ảnh "${media.name}" vào bài viết`,
+      body: el('label', { className: 'field' }, [
+        el('span', { className: 'field-label', text: 'Chọn bài viết đích' }),
+        sel,
+      ]),
+      actions: [
+        { label: 'Hủy', className: 'btn' },
+        {
+          label: 'Gắn ảnh',
+          className: 'btn btn-primary',
+          onClick: () => {
+            const target = state.posts.find((x) => x.id === sel.value);
+            if (!target) return;
+            if (!target.fileIds.includes(media.id)) target.fileIds.push(media.id);
+            savePosts();
+            toast(`Đã gắn "${media.name}" vào bài viết.`, 'ok');
+            emit('all');
+          },
+        },
+      ],
+    });
+  };
+
+  const openEditMetaModal = (media) => {
+    const nameInp = el('input', { type: 'text', value: media.name });
+    const grpInp = el('input', { type: 'text', value: media.group || 'Chung' });
+    openModal({
+      title: 'Cập nhật thông tin ảnh',
+      body: el('div', { className: 'stack' }, [
+        el('label', { className: 'field' }, [el('span', { className: 'field-label', text: 'Tên hiển thị' }), nameInp]),
+        el('label', { className: 'field' }, [el('span', { className: 'field-label', text: 'Nhóm ảnh' }), grpInp]),
+      ]),
+      actions: [
+        { label: 'Hủy', className: 'btn' },
+        {
+          label: 'Lưu thay đổi',
+          className: 'btn btn-primary',
+          onClick: async () => {
+            await updateMediaMeta(media.id, { name: nameInp.value, group: grpInp.value });
+            toast('Đã cập nhật thông tin ảnh.', 'ok');
+          },
+        },
+      ],
+    });
+  };
+
+  root.appendChild(
+    el(
+      'div',
+      { className: 'media-grid' },
+      filtered.map((m) => {
+        const url = getMediaObjectUrl(m.id);
+        const linkedCount = state.posts.filter((p) => p.fileIds.includes(m.id)).length;
+        return el('div', { className: 'media-card' }, [
+          el('div', { className: 'media-thumb-wrap', onClick: () => openLightbox(url, m.name) }, [
+            el('img', { src: url, alt: m.name, loading: 'lazy' }),
+          ]),
+          el('div', { className: 'media-body' }, [
+            el('div', { className: 'media-name', text: m.name, title: m.name }),
+            el('div', { className: 'meta-line', style: 'font-size:11.5px;' }, [
+              el('span', { className: 'mono', text: fmtBytes(m.size) }),
+              m.width ? el('span', { className: 'meta-sep', text: '·' }) : null,
+              m.width ? el('span', { className: 'mono', text: `${m.width}×${m.height}` }) : null,
+            ]),
+            el('div', { className: 'meta-line', style: 'font-size:11.5px;' }, [
+              el('span', { text: m.group || 'Chung' }),
+              el('span', { className: 'meta-sep', text: '·' }),
+              el('span', { text: linkedCount ? `Đang gắn ${linkedCount} bài` : 'Chưa gắn bài' }),
+            ]),
+            el('div', { className: 'row', style: 'gap:6px;margin-top:4px;' }, [
+              el('button', { type: 'button', className: 'btn btn-sm', text: 'Gắn bài', onClick: () => openAttachModal(m) }),
+              el('button', { type: 'button', className: 'btn btn-sm', text: 'Đổi tên', onClick: () => openEditMetaModal(m) }),
+              el('button', {
+                type: 'button',
+                className: 'btn btn-sm btn-danger',
+                text: 'Xóa',
+                onClick: async () => {
+                  const ok = await confirmDialog({
+                    title: 'Xóa ảnh khỏi Thư viện',
+                    message: `Ảnh "${m.name}" sẽ bị xóa khỏi IndexedDB và gỡ khỏi các bài viết đang dùng ảnh này.`,
+                    confirmLabel: 'Xóa ảnh',
+                    danger: true,
+                  });
+                  if (ok) await deleteMediaItem(m.id);
+                },
+              }),
+            ]),
+          ]),
+        ]);
+      })
+    )
+  );
+
+  return root;
+}
