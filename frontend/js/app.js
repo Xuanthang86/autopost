@@ -268,7 +268,7 @@ function renderShell() {
   const viewport = el('main', { className: 'viewport', id: 'viewport' }, renderActiveView());
 
   const footer = el('footer', { className: 'app-footer' }, [
-    el('div', { className: 'app-footer-copy', text: 'Copyright @ 2026 by Autopost' }),
+    el('div', { className: 'app-footer-copy', text: 'Copyright © 2026 by Autopost' }),
     el('div', { className: 'app-footer-desc', text: 'Công cụ lên lịch đăng bài Facebook & biên tập nội dung bằng AI' }),
   ]);
 
