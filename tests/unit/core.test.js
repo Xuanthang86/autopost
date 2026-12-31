@@ -393,3 +393,93 @@ test('getPostStatusMeta clearly identifies over-29-day Meta scheduling limit and
   assert.equal(pastMeta.code, 'too_soon');
   assert.match(pastMeta.label, /đã qua|quá gần/);
 });
+
+import {
+  classifyPostCategories,
+  distributeMultiCategoryMediaToPosts,
+  getPostCategories,
+  formatPostCategories,
+} from '../../frontend/js/utils.js';
+
+test('classifyPostCategories handles single, multi-category (hoa + giỏ trái cây), and avoids false Hoa giỏ matches', () => {
+  const fruitOnly = classifyPostCategories({
+    text: 'Giỏ quà trái cây nhập khẩu tươi ngon cho ngày sum họp.',
+    productHint: 'Giỏ quà trái cây',
+  });
+  assert.deepEqual(fruitOnly, ['Giỏ trái cây']);
+  assert.ok(!fruitOnly.includes('Hoa giỏ'));
+
+  const combo = classifyPostCategories({
+    text: 'Combo hoa tươi rực rỡ kết hợp giỏ quà trái cây sang trọng gửi tặng đối tác.',
+    productHint: 'Hoa tươi và giỏ quà trái cây',
+  });
+  assert.ok(combo.includes('Giỏ trái cây'));
+  assert.ok(combo.includes('Hoa bó'));
+  assert.ok(combo.length >= 2);
+
+  const birthdayFruit = classifyPostCategories({
+    text: 'Chúc mừng sinh nhật ngọt ngào với bó hoa sinh nhật và giỏ trái cây tươi.',
+    productHint: 'Hoa sinh nhật & giỏ trái cây',
+  });
+  assert.ok(birthdayFruit.includes('Hoa sinh nhật'));
+  assert.ok(birthdayFruit.includes('Giỏ trái cây'));
+
+  const opening = classifyPostCategories({
+    text: 'Kệ hoa khai trương hồng phát rực rỡ mừng khai trương cửa hàng mới.',
+  });
+  assert.deepEqual(opening, ['Hoa khai trương']);
+
+  const customCat = classifyPostCategories({
+    text: 'Bó hoa hồng sáp thơm lâu giữ trọn kỷ niệm.',
+    availableCategories: ['Hoa bó', 'Hoa hồng sáp', 'Giỏ trái cây'],
+  });
+  assert.ok(customCat.includes('Hoa hồng sáp'));
+
+  assert.deepEqual(getPostCategories({ category: 'Hoa bó', categories: ['Hoa bó', 'Giỏ trái cây', 'Hoa bó'] }), [
+    'Hoa bó',
+    'Giỏ trái cây',
+  ]);
+  assert.equal(formatPostCategories({ categories: ['Hoa bó', 'Giỏ trái cây'] }), 'Hoa bó + Giỏ trái cây');
+});
+
+test('distributeMultiCategoryMediaToPosts balances photos across all assigned categories without duplicates', () => {
+  const mediaByCategory = {
+    'Hoa bó': ['h1', 'h2', 'h3', 'h4'],
+    'Giỏ trái cây': ['f1', 'f2', 'f3', 'f4'],
+    'Hoa khai trương': ['k1', 'k2', 'k3'],
+  };
+  const posts = [
+    { categories: ['Hoa bó', 'Giỏ trái cây'] },
+    { categories: ['Hoa khai trương'] },
+    { categories: ['Hoa bó', 'Giỏ trái cây'] },
+  ];
+  const res = distributeMultiCategoryMediaToPosts({
+    posts,
+    mediaByCategory,
+    minPerPost: 4,
+    maxPerPost: 4,
+    cycle: true,
+    shuffle: false,
+  });
+
+  assert.equal(res.multiCategoryPosts, 2);
+  assert.equal(res.exhaustedPosts, 0);
+
+  // First multi-category post should get 2 flower + 2 fruit photos
+  const p0 = res.assignments[0];
+  assert.equal(p0.length, 4);
+  assert.equal(new Set(p0).size, 4);
+  assert.equal(p0.filter((id) => id.startsWith('h')).length, 2);
+  assert.equal(p0.filter((id) => id.startsWith('f')).length, 2);
+
+  // Second post should only get Hoa khai trương photos
+  const p1 = res.assignments[1];
+  assert.ok(p1.length >= 3);
+  assert.ok(p1.every((id) => id.startsWith('k')));
+
+  // Third multi-category post gets the remaining 2 flower + 2 fruit photos
+  const p2 = res.assignments[2];
+  assert.equal(p2.length, 4);
+  assert.equal(p2.filter((id) => id.startsWith('h')).length, 2);
+  assert.equal(p2.filter((id) => id.startsWith('f')).length, 2);
+});

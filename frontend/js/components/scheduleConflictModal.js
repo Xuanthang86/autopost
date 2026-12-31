@@ -8,6 +8,8 @@ import {
   computeGoldenSchedule,
   getPostStatusMeta,
   validateScheduleTime,
+  getPostCategories,
+  formatPostCategories,
   fmtDate,
   icon,
 } from '../utils.js';
@@ -109,7 +111,7 @@ export function resolveScheduleConflicts({ category = '', postsPerDay = 2, emitR
     for (let i = 1; i < ordered.length; i++) {
       const p = ordered[i];
       if (p.done || p.status === 'sending' || p.ref) continue;
-      if (category && p.category !== category) continue;
+      if (category && !getPostCategories(p).includes(category)) continue;
       if (!toShiftIds.has(p.id)) {
         toShiftIds.add(p.id);
         toShift.push(p);
@@ -217,8 +219,8 @@ export function openOccupiedScheduleModal({ activeCategory = '', postsPerDay = 2
                 { className: 'stack', style: 'gap:2px;margin-top:3px;' },
                 posts.map((p) => {
                   const st = getPostStatusMeta(p);
-                  const catLabel = p.category || 'Soạn thảo chung';
-                  const highlight = activeCategory && p.category === activeCategory ? 'font-weight:600;' : '';
+                  const catLabel = formatPostCategories(p) || 'Soạn thảo chung';
+                  const highlight = activeCategory && getPostCategories(p).includes(activeCategory) ? 'font-weight:600;' : '';
                   return el('div', { style: `color:var(--ink-secondary);${highlight}` }, [
                     `${catLabel} · `,
                     el('span', { className: `status-text ${st.tone}`, style: 'font-size:11.5px;', text: st.label }),
@@ -266,7 +268,7 @@ export function describeSlotConflict(timeStr, excludePostId) {
   );
   if (!others.length) return null;
   const first = others[0];
-  const cat = first.category || 'Soạn thảo chung';
+  const cat = formatPostCategories(first) || 'Soạn thảo chung';
   return {
     count: others.length,
     key,

@@ -47,6 +47,7 @@ export const OCCASION_GROUPS = [
 export const DEFAULT_FLOWER_CATEGORIES = [
   'Hoa bó',
   'Hoa giỏ',
+  'Giỏ trái cây',
   'Hoa khai trương',
   'Hoa sinh nhật',
   'Hoa lan hồ điệp',
@@ -255,6 +256,415 @@ export function distributeMediaToPosts({
     totalSlots,
     uniqueUsedCount: usedUnique.size,
     exhaustedPosts,
+  };
+}
+
+/**
+ * Returns the deduplicated array of categories assigned to a post.
+ * Keeps backward compatibility with legacy single `post.category`.
+ */
+export function getPostCategories(post) {
+  if (!post || typeof post !== 'object') return [];
+  const raw = Array.isArray(post.categories) ? post.categories : [];
+  const list = raw.map((x) => String(x || '').trim()).filter(Boolean);
+  if (post.category && typeof post.category === 'string') {
+    const primary = post.category.trim();
+    if (primary && !list.includes(primary)) list.unshift(primary);
+  }
+  return [...new Set(list)];
+}
+
+export function formatPostCategories(post) {
+  return getPostCategories(post).join(' + ');
+}
+
+function stripDiacritics(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+const CATEGORY_RULES = [
+  {
+    name: 'Giỏ trái cây',
+    strong: [
+      'gio trai cay',
+      'gio qua trai cay',
+      'gio hoa qua',
+      'trai cay nhap khau',
+      'combo trai cay',
+      'qua tang trai cay',
+      'set trai cay',
+      'trai cay tuoi',
+    ],
+    weak: ['trai cay', 'hoa qua', 'gio qua'],
+  },
+  {
+    name: 'Hoa lan hồ điệp',
+    strong: ['lan ho diep', 'chau lan ho diep', 'hoa lan'],
+    weak: ['ho diep', 'chau lan'],
+  },
+  {
+    name: 'Hoa khai trương',
+    strong: [
+      'hoa khai truong',
+      'ke hoa khai truong',
+      'lang hoa khai truong',
+      'chuc mung khai truong',
+      'khai truong',
+    ],
+    weak: ['khanh thanh', 'dong tho', 'hong phat', 'tan gia', 'ke hoa'],
+  },
+  {
+    name: 'Hoa sinh nhật',
+    strong: ['hoa sinh nhat', 'qua sinh nhat', 'chuc mung sinh nhat', 'happy birthday', 'sinh nhat'],
+    weak: ['mung tuoi'],
+  },
+  {
+    name: 'Hoa cưới',
+    strong: ['hoa cuoi', 'bo hoa cuoi', 'hoa cam tay co dau', 'cong hoa cuoi', 'xe hoa', 'dam cuoi', 'le cuoi'],
+    weak: ['co dau', 'tiec cuoi'],
+  },
+  {
+    name: 'Hoa chia buồn',
+    strong: ['hoa chia buon', 'vong hoa chia buon', 'hoa vieng', 'vong hoa vieng', 'tang le', 'phung dieu', 'thanh kinh phan uu'],
+    weak: ['chia buon', 'dam tang', 'tien biet', 'vieng'],
+  },
+  {
+    name: 'Hoa lễ & sự kiện',
+    strong: [
+      'hoa le',
+      'hoa su kien',
+      'quoc te phu nu',
+      'phu nu viet nam',
+      'nha giao viet nam',
+      'ngay nha giao',
+      'valentine',
+      '8/3',
+      '20/10',
+      '20/11',
+      '14/2',
+      'vu lan',
+      'giang sinh',
+      'tet nguyen dan',
+      'tet duong lich',
+      'chuc mung nam moi',
+      'dau nam moi',
+      'khai xuan',
+    ],
+    weak: ['su kien', 'hoi nghi', 'hoi thao', 'ngay le', 'dip le', 'tri an', 'noel', 'trung thu'],
+  },
+  {
+    name: 'Hoa giỏ',
+    strong: ['hoa gio', 'gio hoa', 'lang hoa', 'hop hoa'],
+    weak: [],
+  },
+  {
+    name: 'Hoa bó',
+    strong: ['hoa bo', 'bo hoa', 'bo hong', 'bo hoa tuoi'],
+    weak: ['hoa tuoi tong hop', 'hoa tuoi', 'thiet ke hoa', 'cam hoa', 't flora', 'hoa dep', 'tang hoa'],
+  },
+];
+
+function matchTerm(haystack, term) {
+  if (!term) return false;
+  // Use simple word-boundary check for short terms to avoid false substring hits (e.g. "le" in "le..." or "8/3")
+  if (term.includes('/')) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^\\d])${escaped}(?:$|[^\\d])`).test(haystack);
+  }
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(haystack);
+}
+
+/**
+ * Automatically inspects a post's content (and optional productHint line) and maps it
+ * to 1 or more matching categories (supports multi-category posts such as both flower
+ * AND "Giỏ trái cây").
+ */
+export function classifyPostCategories({
+  text = '',
+  productHint = '',
+  availableCategories = DEFAULT_FLOWER_CATEGORIES,
+  maxCategories = 3,
+} = {}) {
+  const pool = [...new Set((availableCategories || []).map((c) => String(c || '').trim()).filter(Boolean))];
+  const searchList = pool.includes('Giỏ trái cây') ? pool : [...pool, 'Giỏ trái cây'];
+
+  const hintNorm = stripDiacritics(productHint);
+  const bodyNorm = stripDiacritics(text);
+  // Mask out fruit-basket phrases before testing generic basket words like "gio"
+  const maskFruit = (s) =>
+    s
+      .replace(/gio\s+(?:qua\s+)?trai\s+cay/g, ' __fruit_basket__ ')
+      .replace(/gio\s+hoa\s+qua/g, ' __fruit_basket__ ');
+  const bodyForFlowerBasket = maskFruit(bodyNorm);
+  const hintForFlowerBasket = maskFruit(hintNorm);
+
+  // Detect explicit fruit-basket intent so we never confuse it with "Hoa giỏ"
+  const hasFruitPhrase =
+    /trai cay|hoa qua|__fruit_basket__/.test(hintNorm) ||
+    /gio\s+(?:qua\s+)?trai\s+cay|gio\s+hoa\s+qua|trai\s+cay\s+nhap\s+khau|combo\s+trai\s+cay|qua\s+tang\s+trai\s+cay|trai\s+cay\s+tuoi/.test(bodyNorm) ||
+    /\btrai cay\b/.test(bodyNorm);
+
+  const scores = new Map();
+  const addScore = (catName, pts) => {
+    if (!pts) return;
+    scores.set(catName, (scores.get(catName) || 0) + pts);
+  };
+
+  // Match canonical rules against categories present in searchList
+  const findCanonicalName = (ruleName) => {
+    const targetNorm = stripDiacritics(ruleName);
+    const exact = searchList.find((c) => stripDiacritics(c) === targetNorm);
+    if (exact) return exact;
+    return null;
+  };
+
+  const ruleNamesNorm = new Set(CATEGORY_RULES.map((r) => stripDiacritics(r.name)));
+
+  for (const rule of CATEGORY_RULES) {
+    const matchedCat = findCanonicalName(rule.name);
+    if (!matchedCat) continue;
+    const isFlowerBasket = rule.name === 'Hoa giỏ';
+    const h = isFlowerBasket ? hintForFlowerBasket : hintNorm;
+    const b = isFlowerBasket ? bodyForFlowerBasket : bodyNorm;
+
+    let hintPts = 0;
+    let bodyPts = 0;
+    for (const term of rule.strong) {
+      if (matchTerm(h, term)) hintPts = Math.max(hintPts, 10);
+      if (matchTerm(b, term)) bodyPts = Math.max(bodyPts, rule.name === 'Hoa bó' && term === 'hoa tuoi' ? 2 : 5);
+    }
+    for (const term of rule.weak) {
+      if (matchTerm(h, term)) hintPts = Math.max(hintPts, rule.name === 'Hoa bó' ? 4 : 6);
+      if (matchTerm(b, term)) bodyPts = Math.max(bodyPts, rule.name === 'Hoa bó' ? 1 : 3);
+    }
+    // Note: "ket hop ca hai" or "hoa tuoi, gio qua trai cay" strongly implies multi-category
+    if (rule.name === 'Giỏ trái cây' && hasFruitPhrase && !hintPts && !bodyPts) {
+      bodyPts = 5;
+    }
+    addScore(matchedCat, hintPts + bodyPts);
+  }
+
+  // Also check any custom user-created categories not covered by built-in rules
+  for (const cat of pool) {
+    const normCat = stripDiacritics(cat);
+    if (ruleNamesNorm.has(normCat)) continue;
+    if (normCat.length < 3) continue;
+    if (matchTerm(hintNorm, normCat)) addScore(cat, 11);
+    else if (matchTerm(bodyNorm, normCat)) addScore(cat, 6);
+    else {
+      // Token fallback for custom names like "Hoa hồng sáp" (ignore leading "hoa ")
+      const core = normCat.replace(/^hoa\s+/, '').trim();
+      if (core.length >= 4) {
+        if (matchTerm(hintNorm, core)) addScore(cat, 8);
+        else if (matchTerm(bodyNorm, core)) addScore(cat, 4);
+      }
+    }
+  }
+
+  // Handle combined posts like "Sản phẩm: Hoa tươi tổng hợp | ..." mentioning "giỏ quà trái cây"
+  const mentionsGenericFlower =
+    /\bhoa\s+tuoi\b|\bbo\s+hoa\b|\bgio\s+hoa\b|\bthiet\s+ke\s+hoa\b|\bhoa\s+dep\b|\bhoa\b/.test(
+      `${hintForFlowerBasket} ${bodyForFlowerBasket}`
+    );
+
+  // Build ranked list
+  const ranked = [...scores.entries()]
+    .filter(([, pts]) => pts > 0)
+    .sort((a, b) => b[1] - a[1]);
+
+  if (!ranked.length) {
+    if (hasFruitPhrase) return ['Giỏ trái cây'];
+    if (mentionsGenericFlower) {
+      const hoaBo = findCanonicalName('Hoa bó');
+      return hoaBo ? [hoaBo] : pool.slice(0, 1);
+    }
+    return [];
+  }
+
+  const chosen = [];
+  const topScore = ranked[0][1];
+
+  // Primary pick
+  chosen.push(ranked[0][0]);
+
+  // Include secondary categories for genuine multi-category posts!
+  const fruitCat = findCanonicalName('Giỏ trái cây');
+  const flowerPicks = ranked.filter(([name]) => name !== fruitCat);
+
+  for (let i = 1; i < ranked.length && chosen.length < maxCategories; i++) {
+    const [catName, pts] = ranked[i];
+    // Always include "Giỏ trái cây" alongside a flower category if fruit is clearly mentioned
+    if (catName === fruitCat && pts >= 5) {
+      chosen.push(catName);
+      continue;
+    }
+    // Always include a real flower category alongside "Giỏ trái cây" if the post clearly sells both
+    if (ranked[0][0] === fruitCat && flowerPicks.length && catName === flowerPicks[0][0]) {
+      const hasExplicitFlower =
+        /hoa\s+tuoi|bo\s+hoa|gio\s+hoa|lang\s+hoa|lan\s+ho\s+diep|khai\s+truong|hoa\s+cuoi|hoa\s+sinh\s+nhat|ket\s+hop\s+ca\s+hai/.test(
+          `${hintForFlowerBasket} ${bodyForFlowerBasket}`
+        );
+      if (hasExplicitFlower && pts >= 2) {
+        chosen.push(catName);
+        continue;
+      }
+    }
+    // For two distinct flower categories (e.g. Hoa sinh nhật + Hoa bó), keep only strong co-mentions
+    if (catName !== fruitCat && ranked[0][0] !== fruitCat) {
+      // Avoid attaching generic fallback "Hoa bó" (low score <= 2) when a specific flower category already won
+      const isGenericFallback = catName === findCanonicalName('Hoa bó') && pts <= 2 && topScore >= 5;
+      if (!isGenericFallback && pts >= 5 && pts >= topScore * 0.45) {
+        chosen.push(catName);
+      }
+    }
+  }
+
+  // If primary is "Hoa bó" / generic flower and fruit is explicitly in the productHint or strong body mention, ensure it's included
+  if (fruitCat && hasFruitPhrase && !chosen.includes(fruitCat) && chosen.length < maxCategories) {
+    chosen.push(fruitCat);
+  }
+
+  return [...new Set(chosen)].slice(0, maxCategories);
+}
+
+/**
+ * Distributes images across posts respecting single AND multi-category assignments.
+ * For a multi-category post (e.g. ['Hoa bó', 'Giỏ trái cây']), balances photos round-robin
+ * across ALL assigned categories that have images, with zero duplicates inside the same post.
+ */
+export function distributeMultiCategoryMediaToPosts({
+  posts = [],
+  mediaByCategory = {},
+  fallbackMediaIds = [],
+  minPerPost = 3,
+  maxPerPost = 4,
+  poolLimit = 0,
+  cycle = true,
+  shuffle = true,
+  rng = Math.random,
+} = {}) {
+  const min = Math.max(1, Number.parseInt(minPerPost, 10) || 1);
+  const max = Math.max(min, Number.parseInt(maxPerPost, 10) || min);
+  const limit = Number.parseInt(poolLimit, 10) || 0;
+
+  const preparePool = (ids) => {
+    const unique = [...new Set((ids || []).filter((id) => typeof id === 'string' && id.trim()))];
+    if (!unique.length) return [];
+    const ordered = shuffle ? shuffleArray(unique, rng) : [...unique];
+    return limit > 0 && limit < ordered.length ? ordered.slice(0, limit) : ordered;
+  };
+
+  const pools = new Map();
+  const bags = new Map();
+  const getPool = (key, rawIds) => {
+    if (!pools.has(key)) {
+      const p = preparePool(rawIds);
+      pools.set(key, p);
+      bags.set(key, shuffle ? shuffleArray(p, rng) : [...p]);
+    }
+    return pools.get(key);
+  };
+
+  const drawFrom = (key, pickedSet) => {
+    const pool = pools.get(key) || [];
+    if (!pool.length) return null;
+    let bag = bags.get(key) || [];
+    if (!bag.length) {
+      if (!cycle) return null;
+      const fresh = shuffle ? shuffleArray(pool, rng) : [...pool];
+      const notInPost = fresh.filter((id) => !pickedSet.has(id));
+      const inPost = fresh.filter((id) => pickedSet.has(id));
+      bag = [...notInPost, ...inPost];
+      bags.set(key, bag);
+    }
+    const nextIdx = bag.findIndex((id) => !pickedSet.has(id));
+    if (nextIdx === -1) return null;
+    const [chosen] = bag.splice(nextIdx, 1);
+    return chosen;
+  };
+
+  const getRawIds = (cat) => {
+    if (mediaByCategory instanceof Map) return mediaByCategory.get(cat) || [];
+    return mediaByCategory[cat] || [];
+  };
+
+  const usedUnique = new Set();
+  const assignments = [];
+  const usedCatsByPost = [];
+  let totalSlots = 0;
+  let exhaustedPosts = 0;
+  let multiCategoryPosts = 0;
+  let missingCategoryPosts = 0;
+
+  for (let i = 0; i < posts.length; i++) {
+    const post = posts[i] || {};
+    const cats = getPostCategories(post);
+    const activePools = [];
+
+    for (const cat of cats) {
+      const pool = getPool(cat, getRawIds(cat));
+      if (pool.length) activePools.push(cat);
+    }
+
+    if (cats.length >= 2) multiCategoryPosts++;
+    if (cats.length && activePools.length < cats.length) missingCategoryPosts++;
+
+    const rawTarget = min === max ? min : min + Math.floor(rng() * (max - min + 1));
+    const picked = [];
+    const pickedSet = new Set();
+    const postCatsUsed = new Set();
+
+    if (activePools.length) {
+      // Balance round-robin across all categories of this post (e.g. 2 from Hoa bó + 2 from Giỏ trái cây)
+      let stall = 0;
+      let cursor = 0;
+      while (picked.length < rawTarget && stall < activePools.length) {
+        const catKey = activePools[cursor % activePools.length];
+        cursor++;
+        const id = drawFrom(catKey, pickedSet);
+        if (id) {
+          picked.push(id);
+          pickedSet.add(id);
+          usedUnique.add(id);
+          postCatsUsed.add(catKey);
+          stall = 0;
+        } else {
+          stall++;
+        }
+      }
+    } else if (fallbackMediaIds && fallbackMediaIds.length) {
+      const fbKey = '__fallback__';
+      getPool(fbKey, fallbackMediaIds);
+      while (picked.length < rawTarget) {
+        const id = drawFrom(fbKey, pickedSet);
+        if (!id) break;
+        picked.push(id);
+        pickedSet.add(id);
+        usedUnique.add(id);
+        postCatsUsed.add('Thư viện chung');
+      }
+    }
+
+    if (!picked.length) exhaustedPosts++;
+    totalSlots += picked.length;
+    assignments.push(picked);
+    usedCatsByPost.push([...postCatsUsed]);
+  }
+
+  return {
+    assignments,
+    usedCatsByPost,
+    totalSlots,
+    uniqueUsedCount: usedUnique.size,
+    exhaustedPosts,
+    multiCategoryPosts,
+    missingCategoryPosts,
   };
 }
 

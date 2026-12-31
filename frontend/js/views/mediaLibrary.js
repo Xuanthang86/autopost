@@ -16,10 +16,18 @@ import { pageHeader, emptyState, openLightbox, openModal, confirmDialog, toast }
 export function renderMediaLibrary({ navigate }) {
   const root = el('div');
 
+  const groupDatalistId = 'media-group-cat-list';
+  const groupDatalist = el(
+    'datalist',
+    { id: groupDatalistId },
+    ['Chung', ...state.flowerCategories].map((c) => el('option', { value: c }))
+  );
+
   const uploadGroupInp = el('input', {
     type: 'text',
     value: 'Chung',
-    placeholder: 'Nhóm ảnh (ví dụ: Khuyến mãi T12)',
+    list: groupDatalistId,
+    placeholder: 'Chọn hoặc nhập nhóm ảnh (VD: Hoa bó, Giỏ trái cây)',
     'aria-label': 'Nhóm tải lên',
   });
 
@@ -134,6 +142,7 @@ export function renderMediaLibrary({ navigate }) {
           el('div', { className: 'filter-field' }, [
             el('span', { className: 'field-label', text: 'Nhóm tải lên:' }),
             uploadGroupInp,
+            groupDatalist,
           ]),
           el('label', { className: 'filter-field' }, [
             el('select', {
@@ -195,9 +204,9 @@ export function renderMediaLibrary({ navigate }) {
   }
 
   const openAttachModal = (media) => {
-    const editablePosts = state.posts
-      .map((p, idx) => ({ p, idx }))
-      .filter(({ p }) => !p.done && p.status !== 'canceled');
+    const editablePosts = state.posts.filter(
+      (p) => !p.done && p.status !== 'canceled' && p.status !== 'published' && p.status !== 'scheduled_meta'
+    );
 
     if (!editablePosts.length) {
       toast('Chưa có bài viết nào để gắn ảnh. Hãy tạo bài trong mục Soạn thảo trước.', 'warn');
@@ -207,10 +216,10 @@ export function renderMediaLibrary({ navigate }) {
     const sel = el(
       'select',
       {},
-      editablePosts.map(({ p, idx }) =>
+      editablePosts.map((p, displayIdx) =>
         el('option', {
           value: p.id,
-          text: `Bài ${idx + 1}: ${(p.text || '(Bài trống)').replace(/\s+/g, ' ').slice(0, 54)}`,
+          text: `Bài ${displayIdx + 1}: ${(p.text || '(Bài trống)').replace(/\s+/g, ' ').slice(0, 54)}`,
         })
       )
     );

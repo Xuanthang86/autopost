@@ -77,6 +77,7 @@ export const state = {
     shuffle: true,
     replaceExisting: true,
     stripInternalMeta: true,
+    autoClassifyOnImport: true,
     scheduleMode: 'consecutive', // 'consecutive' | 'custom_days'
     scheduleDays: 30,
     postsPerDay: 2,
@@ -130,6 +131,7 @@ export function createPost(overrides = {}) {
     id: uid('post'),
     text: '',
     category: '',
+    categories: [],
     sourceDate: '',
     sourceSlot: '',
     productHint: '',
@@ -169,11 +171,16 @@ function normalizePost(raw) {
   }
   if (status === 'sending') status = 'queued'; // Recover cleanly after refresh
 
+  const rawCats = Array.isArray(raw.categories) ? raw.categories.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  const primaryCat = typeof raw.category === 'string' ? raw.category.trim() : '';
+  const categories = [...new Set(primaryCat && !rawCats.includes(primaryCat) ? [primaryCat, ...rawCats] : rawCats)];
+
   return createPost({
     ...raw,
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid('post'),
     text,
-    category: typeof raw.category === 'string' ? raw.category.trim() : '',
+    category: categories[0] || '',
+    categories,
     sourceDate: typeof raw.sourceDate === 'string' ? raw.sourceDate : '',
     sourceSlot: typeof raw.sourceSlot === 'string' ? raw.sourceSlot : '',
     productHint: typeof raw.productHint === 'string' ? raw.productHint : '',
@@ -209,29 +216,34 @@ function saveActivity() {
 
 export function savePosts() {
   try {
-    const serialized = state.posts.map((p) => ({
-      id: p.id,
-      text: p.text,
-      category: p.category || '',
-      sourceDate: p.sourceDate || '',
-      sourceSlot: p.sourceSlot || '',
-      productHint: p.productHint || '',
-      time: p.time,
-      now: p.now,
-      fileIds: p.fileIds,
-      done: p.done,
-      status: p.status,
-      draft: p.draft,
-      variant: p.variant,
-      ref: p.ref,
-      msg: p.msg,
-      msgTone: p.msgTone,
-      sentIds: p.sentIds,
-      targetPageIds: p.targetPageIds,
-      results: p.results,
-      createdAt: p.createdAt,
-      updatedAt: p.updatedAt,
-    }));
+    const serialized = state.posts.map((p) => {
+      const cats = Array.isArray(p.categories) ? [...new Set(p.categories.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+      if (p.category && !cats.includes(p.category)) cats.unshift(p.category);
+      return {
+        id: p.id,
+        text: p.text,
+        category: cats[0] || '',
+        categories: cats,
+        sourceDate: p.sourceDate || '',
+        sourceSlot: p.sourceSlot || '',
+        productHint: p.productHint || '',
+        time: p.time,
+        now: p.now,
+        fileIds: p.fileIds,
+        done: p.done,
+        status: p.status,
+        draft: p.draft,
+        variant: p.variant,
+        ref: p.ref,
+        msg: p.msg,
+        msgTone: p.msgTone,
+        sentIds: p.sentIds,
+        targetPageIds: p.targetPageIds,
+        results: p.results,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      };
+    });
     localStorage.setItem(STORAGE_KEYS.posts, JSON.stringify(serialized));
     state.dirty = false;
   } catch {
@@ -288,8 +300,18 @@ export async function renameFlowerCategory(oldName, rawNewName) {
   saveFlowerCategories();
   let postChanged = false;
   state.posts.forEach((p) => {
-    if (p.category === oldName) {
-      p.category = next;
+    const cats = Array.isArray(p.categories) ? [...p.categories] : p.category ? [p.category] : [];
+    let updated = false;
+    const nextCats = [...new Set(cats.map((c) => {
+      if (c === oldName) {
+        updated = true;
+        return next;
+      }
+      return c;
+    }))];
+    if (updated || p.category === oldName) {
+      p.categories = nextCats;
+      p.category = nextCats[0] || '';
       postChanged = true;
     }
   });
@@ -332,8 +354,11 @@ export function deleteFlowerCategory(name) {
   saveFlowerCategories();
   let postChanged = false;
   state.posts.forEach((p) => {
-    if (p.category === name) {
-      p.category = '';
+    const cats = Array.isArray(p.categories) ? p.categories : p.category ? [p.category] : [];
+    if (cats.includes(name) || p.category === name) {
+      const nextCats = cats.filter((c) => c !== name);
+      p.categories = nextCats;
+      p.category = nextCats[0] || '';
       postChanged = true;
     }
   });
@@ -344,6 +369,24 @@ export function deleteFlowerCategory(name) {
   logActivity('system', `Đã xóa danh mục hoa "${name}"`, 'Các bài viết và ảnh vẫn được giữ nguyên.', 'info');
   emit('all');
   return true;
+}
+
+export function ensureFlowerCategory(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name) return '';
+  const existing = state.flowerCategories.find((c) => c.toLowerCase() === name.toLowerCase());
+  if (existing) return existing;
+  state.flowerCategories.push(name);
+  saveFlowerCategories();
+  return name;
+}
+
+export function setPostCategories(post, rawList) {
+  if (!post) return [];
+  const cleaned = [...new Set((Array.isArray(rawList) ? rawList : [rawList]).map((x) => String(x || '').trim()).filter(Boolean))];
+  post.categories = cleaned;
+  post.category = cleaned[0] || '';
+  return cleaned;
 }
 
 export function saveFlowerCustomDays() {

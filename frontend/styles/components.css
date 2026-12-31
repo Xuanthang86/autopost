@@ -1342,6 +1342,22 @@ table.data-table {
   gap: var(--space-3);
 }
 
+.cat-dropdown-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cat-select {
+  min-width: 240px;
+  max-width: 420px;
+  width: 100%;
+  flex: 1 1 260px;
+  min-height: 40px;
+  font-weight: 500;
+}
+
 .cat-list {
   display: flex;
   flex-wrap: wrap;

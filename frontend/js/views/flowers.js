@@ -12,6 +12,8 @@ import {
   addFlowerCategory,
   renameFlowerCategory,
   deleteFlowerCategory,
+  ensureFlowerCategory,
+  setPostCategories,
   saveFlowerCustomDays,
   getFlowerCustomDays,
   logActivity,
@@ -22,6 +24,10 @@ import {
   HOUR_PRESETS,
   parseStructuredPosts,
   distributeMediaToPosts,
+  distributeMultiCategoryMediaToPosts,
+  classifyPostCategories,
+  getPostCategories,
+  formatPostCategories,
   computeGoldenSchedule,
   addDaysISO,
   collectOccupiedSlots,
@@ -85,12 +91,13 @@ export function renderFlowers({ navigate }) {
   const activeCat = state.flower.activeCategory || '';
 
   const categoryPosts = activeCat
-    ? state.posts.filter((p) => p.category === activeCat && p.status !== 'canceled')
+    ? state.posts.filter((p) => getPostCategories(p).includes(activeCat) && p.status !== 'canceled')
     : [];
   const editablePosts = categoryPosts.filter((p) => !p.done && p.status !== 'sending' && !p.ref);
   const readyPosts = categoryPosts.filter((p) => isPostEligibleToSend(p).ok);
   const categoryMedia = activeCat ? state.media.filter((m) => m.group === activeCat) : [];
   const postsWithFileDates = editablePosts.filter((p) => p.sourceDate).length;
+  const multiCatPostsInView = editablePosts.filter((p) => getPostCategories(p).length >= 2).length;
 
   root.appendChild(
     pageHeader({
@@ -213,27 +220,35 @@ export function renderFlowers({ navigate }) {
         ]),
       ]),
       state.flowerCategories.length
-        ? el(
-            'div',
-            { className: 'cat-list' },
-            state.flowerCategories.map((cat) => {
-              const mCnt = state.media.filter((m) => m.group === cat).length;
-              const pCnt = state.posts.filter((p) => p.category === cat && p.status !== 'canceled').length;
-              return el('button', {
-                type: 'button',
-                className: `cat-btn${cat === activeCat ? ' active' : ''}`,
-                onClick: () => {
-                  state.flower.activeCategory = cat;
+        ? el('div', { className: 'cat-dropdown-row' }, [
+            el(
+              'select',
+              {
+                className: 'cat-select',
+                value: activeCat,
+                'aria-label': 'Chọn danh mục hoa',
+                onChange: (e) => {
+                  state.flower.activeCategory = e.target.value;
                   state.flower.showAllMedia = false;
                   listPage = 0;
                   emit('flower');
                 },
-              }, [
-                el('span', { text: cat }),
-                el('span', { className: 'cat-meta', text: `${mCnt} ảnh · ${pCnt} bài` }),
-              ]);
-            })
-          )
+              },
+              state.flowerCategories.map((cat) => {
+                const mCnt = state.media.filter((m) => m.group === cat).length;
+                const pCnt = state.posts.filter((p) => getPostCategories(p).includes(cat) && p.status !== 'canceled').length;
+                return el('option', {
+                  value: cat,
+                  selected: cat === activeCat,
+                  text: `${cat} (${mCnt} ảnh · ${pCnt} bài)`,
+                });
+              })
+            ),
+            el('span', {
+              className: 'field-help mono',
+              text: `${categoryMedia.length} ảnh · ${categoryPosts.length} bài${multiCatPostsInView ? ` · ${multiCatPostsInView} bài đa danh mục` : ''}`,
+            }),
+          ])
         : emptyState({
             title: 'Chưa có danh mục hoa nào',
             description: 'Bấm "Thêm danh mục" để bắt đầu tạo nhóm ảnh và bài đăng theo loại hoa.',
@@ -505,13 +520,35 @@ export function renderFlowers({ navigate }) {
       toast('Không tìm thấy nội dung bài viết hợp lệ để tách.', 'bad');
       return 0;
     }
+    const autoClassify = state.flower.autoClassifyOnImport !== false;
     let withDate = 0;
+    let multiCount = 0;
+    const catCounts = new Map();
+    let lastPrimaryCat = activeCat;
+
     parsed.forEach((item) => {
       if (item.date) withDate++;
+      let assignedCats = [activeCat];
+      if (autoClassify) {
+        const detected = classifyPostCategories({
+          text: item.text,
+          productHint: item.productHint || '',
+          availableCategories: state.flowerCategories,
+        });
+        if (detected.length) {
+          assignedCats = detected.map((c) => ensureFlowerCategory(c)).filter(Boolean);
+        }
+      }
+      if (!assignedCats.length && activeCat) assignedCats = [activeCat];
+      if (assignedCats.length >= 2) multiCount++;
+      assignedCats.forEach((c) => catCounts.set(c, (catCounts.get(c) || 0) + 1));
+      if (assignedCats[0]) lastPrimaryCat = assignedCats[0];
+
       state.posts.push(
         createPost({
           text: item.text,
-          category: activeCat,
+          category: assignedCats[0] || '',
+          categories: assignedCats,
           sourceDate: item.date || '',
           sourceSlot: item.slot || '',
           productHint: item.productHint || '',
@@ -519,11 +556,26 @@ export function renderFlowers({ navigate }) {
       );
     });
     savePosts();
-    const detail = withDate ? `Nhận diện ${withDate} bài có sẵn ngày đăng & buổi trong tệp.` : '';
-    logActivity('post', `Đã tách ${parsed.length} bài vào danh mục "${activeCat}"`, `${sourceLabel ? `Nguồn: ${sourceLabel}. ` : ''}${detail}`, 'ok');
-    const msg = `Đã tách tự động ${parsed.length} bài đăng${sourceLabel ? ` từ "${sourceLabel}"` : ''} vào danh mục "${activeCat}".${withDate ? ` Đã nhận diện ${withDate} bài có ngày/buổi sẵn.` : ''}`;
+
+    const breakdown = [...catCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([c, n]) => `${c} (${n})`)
+      .join(', ');
+    const detailParts = [];
+    if (sourceLabel) detailParts.push(`Nguồn: ${sourceLabel}.`);
+    if (autoClassify && breakdown) detailParts.push(`Phân loại: ${breakdown}${multiCount ? ` (${multiCount} bài đa danh mục)` : ''}.`);
+    if (withDate) detailParts.push(`Nhận diện ${withDate} bài có sẵn ngày đăng & buổi trong tệp.`);
+    const detail = detailParts.join(' ');
+
+    // Keep user on a category that actually has imported posts if current category received 0
+    if (autoClassify && !catCounts.has(activeCat) && lastPrimaryCat) {
+      state.flower.activeCategory = lastPrimaryCat;
+    }
+
+    logActivity('post', `Đã tách ${parsed.length} bài${autoClassify ? ' & tự phân loại danh mục' : ` vào "${activeCat}"`}`, detail, 'ok');
+    const msg = `Đã tách tự động ${parsed.length} bài đăng${sourceLabel ? ` từ "${sourceLabel}"` : ''}. ${detail}`;
     importStatusEl.textContent = msg;
-    toast(`Đã tách tự động ${parsed.length} bài đăng vào "${activeCat}".`, 'ok', 6000);
+    toast(`Đã tách ${parsed.length} bài${autoClassify && multiCount ? ` · ${multiCount} bài đa danh mục` : ''}.`, 'ok', 6500);
     listPage = 0;
     emit('flower');
     return parsed.length;
@@ -548,8 +600,9 @@ export function renderFlowers({ navigate }) {
 
   const openAssignExistingPostsModal = () => {
     const candidates = state.posts
-      .map((p, idx) => ({ p, idx }))
-      .filter(({ p }) => p.category !== activeCat && p.status !== 'canceled');
+      .filter((p) => p.status !== 'canceled' && !p.done && p.status !== 'published' && p.status !== 'scheduled_meta')
+      .map((p, displayIdx) => ({ p, displayIdx }))
+      .filter(({ p }) => !getPostCategories(p).includes(activeCat));
     if (!candidates.length) {
       toast('Không có bài viết nào ngoài danh mục này để gán thêm.', 'info');
       return;
@@ -558,7 +611,8 @@ export function renderFlowers({ navigate }) {
     const wrap = el('div', { className: 'stack', style: 'max-height:360px;overflow-y:auto;gap:6px;' });
     const renderCandidates = () => {
       wrap.textContent = '';
-      candidates.forEach(({ p, idx }) => {
+      candidates.forEach(({ p, displayIdx }) => {
+        const curCats = formatPostCategories(p);
         wrap.appendChild(
           el('label', { className: 'chk', style: 'padding:8px 10px;border:1px solid var(--border);border-radius:8px;align-items:flex-start;' }, [
             el('input', {
@@ -572,11 +626,11 @@ export function renderFlowers({ navigate }) {
             }),
             el('div', { style: 'min-width:0;' }, [
               el('div', {
-                text: `Bài ${idx + 1}: ${(p.text || '(Trống)').replace(/\s+/g, ' ').slice(0, 72)}`,
+                text: `Bài ${displayIdx + 1}: ${(p.text || '(Trống)').replace(/\s+/g, ' ').slice(0, 72)}`,
                 style: 'font-size:13px;font-weight:500;',
               }),
               el('div', {
-                text: p.category ? `Danh mục hiện tại: ${p.category}` : 'Chưa gắn danh mục hoa',
+                text: curCats ? `Danh mục hiện tại: ${curCats}` : 'Chưa gắn danh mục hoa',
                 style: 'font-size:11.5px;color:var(--ink-muted);',
               }),
             ]),
@@ -589,6 +643,11 @@ export function renderFlowers({ navigate }) {
     openModal({
       title: `Gán bài viết có sẵn vào "${activeCat}"`,
       body: [
+        el('p', {
+          className: 'field-help',
+          style: 'margin-bottom:8px;',
+          text: 'Các bài đã có danh mục khác sẽ được gán thêm (đa danh mục) để tự động lấy ảnh từ cả hai nhóm.',
+        }),
         el('div', { className: 'row', style: 'margin-bottom:10px;gap:8px;' }, [
           el('button', {
             type: 'button',
@@ -614,7 +673,7 @@ export function renderFlowers({ navigate }) {
       actions: [
         { label: 'Hủy', className: 'btn' },
         {
-          label: 'Gán vào danh mục',
+          label: 'Gán thêm vào danh mục',
           className: 'btn btn-primary',
           onClick: () => {
             if (!picked.size) {
@@ -622,7 +681,9 @@ export function renderFlowers({ navigate }) {
               return false;
             }
             state.posts.forEach((p) => {
-              if (picked.has(p.id)) p.category = activeCat;
+              if (picked.has(p.id)) {
+                setPostCategories(p, [...getPostCategories(p), activeCat]);
+              }
             });
             savePosts();
             toast(`Đã gán ${picked.size} bài viết vào "${activeCat}".`, 'ok');
@@ -653,7 +714,17 @@ export function renderFlowers({ navigate }) {
           ]),
         ]),
       ]),
-      el('div', { style: 'margin-bottom:10px;' }, [
+      el('div', { className: 'stack', style: 'margin-bottom:10px;gap:6px;' }, [
+        el('label', { className: 'chk' }, [
+          el('input', {
+            type: 'checkbox',
+            checked: state.flower.autoClassifyOnImport !== false,
+            onChange: (e) => {
+              state.flower.autoClassifyOnImport = e.target.checked;
+            },
+          }),
+          'Tự động đọc nội dung & xếp đúng danh mục phù hợp (hỗ trợ đa danh mục, ví dụ: Hoa bó + Giỏ trái cây)',
+        ]),
         el('label', { className: 'chk' }, [
           el('input', {
             type: 'checkbox',
@@ -698,10 +769,6 @@ export function renderFlowers({ navigate }) {
       : `Sẵn sàng tự động sắp xếp ảnh từ ${effectivePoolSize}/${categoryMedia.length} ảnh cho ${editablePosts.length} bài viết (mỗi bài ${minVal === maxVal ? minVal : `${minVal}–${maxVal}`} ảnh, không trùng ảnh trong cùng 1 bài).`;
 
   const applyDistribution = () => {
-    if (!categoryMedia.length) {
-      toast('Hãy tải ảnh vào danh mục hoa trước khi sắp xếp.', 'warn');
-      return;
-    }
     if (!editablePosts.length) {
       toast('Chưa có bài viết nào chưa đăng trong danh mục để gắn ảnh.', 'warn');
       return;
@@ -719,9 +786,21 @@ export function renderFlowers({ navigate }) {
       return;
     }
 
-    const res = distributeMediaToPosts({
-      mediaIds: categoryMedia.map((m) => m.id),
-      postCount: targets.length,
+    const mediaByCat = {};
+    state.flowerCategories.forEach((c) => {
+      mediaByCat[c] = state.media.filter((m) => m.group === c).map((m) => m.id);
+    });
+    const hasAnyRelevantMedia = targets.some((p) =>
+      getPostCategories(p).some((c) => (mediaByCat[c] || []).length > 0)
+    );
+    if (!hasAnyRelevantMedia && !categoryMedia.length) {
+      toast('Hãy tải ảnh vào danh mục hoa (và danh mục liên quan như Giỏ trái cây) trước khi sắp xếp.', 'warn');
+      return;
+    }
+
+    const res = distributeMultiCategoryMediaToPosts({
+      posts: targets,
+      mediaByCategory: mediaByCat,
       minPerPost: min,
       maxPerPost: max,
       poolLimit: limit,
@@ -735,9 +814,13 @@ export function renderFlowers({ navigate }) {
     });
     savePosts();
 
-    const detail = `Tổng ${res.totalSlots} lượt ảnh từ ${res.uniqueUsedCount}/${res.poolUsedCount} ảnh nguồn${res.exhaustedPosts ? ` (${res.exhaustedPosts} bài chưa đủ ảnh do tắt xoay vòng)` : ''}.`;
+    const parts = [`Tổng ${res.totalSlots} lượt ảnh từ ${res.uniqueUsedCount} ảnh nguồn`];
+    if (res.multiCategoryPosts) parts.push(`đã cân bằng ảnh cho ${res.multiCategoryPosts} bài đa danh mục`);
+    if (res.missingCategoryPosts) parts.push(`${res.missingCategoryPosts} bài có danh mục phụ chưa có ảnh`);
+    if (res.exhaustedPosts) parts.push(`${res.exhaustedPosts} bài chưa đủ ảnh`);
+    const detail = `${parts.join(' · ')}.`;
     logActivity('media', `Đã tự động chia ảnh cho ${targets.length} bài (${activeCat})`, detail, 'ok');
-    toast(`Đã sắp xếp ảnh cho ${targets.length} bài: ${detail}`, res.exhaustedPosts ? 'warn' : 'ok', 6500);
+    toast(`Đã sắp xếp ảnh cho ${targets.length} bài: ${detail}`, res.exhaustedPosts || res.missingCategoryPosts ? 'warn' : 'ok', 6500);
     emit('flower');
   };
 
@@ -1413,14 +1496,19 @@ export function renderFlowers({ navigate }) {
     const reshuffleOneBtn = el('button', {
       type: 'button',
       className: 'btn btn-sm',
-      disabled: locked || !categoryMedia.length,
+      disabled: locked || !state.media.length,
       onClick: () => {
         const min = Math.max(1, Number.parseInt(state.flower.minPerPost, 10) || 1);
         const max = Math.max(min, Number.parseInt(state.flower.maxPerPost, 10) || min);
         const limit = Math.max(0, Number.parseInt(state.flower.poolLimit, 10) || 0);
-        const res = distributeMediaToPosts({
-          mediaIds: categoryMedia.map((m) => m.id),
-          postCount: 1,
+        const mediaByCat = {};
+        state.flowerCategories.forEach((c) => {
+          mediaByCat[c] = state.media.filter((m) => m.group === c).map((m) => m.id);
+        });
+        const res = distributeMultiCategoryMediaToPosts({
+          posts: [p],
+          mediaByCategory: mediaByCat,
+          fallbackMediaIds: categoryMedia.map((m) => m.id),
           minPerPost: min,
           maxPerPost: max,
           poolLimit: limit,
@@ -1428,11 +1516,64 @@ export function renderFlowers({ navigate }) {
           shuffle: true,
         });
         p.fileIds = res.assignments[0] || [];
+        const usedCats = (res.usedCatsByPost[0] || []).join(' + ');
         savePosts();
-        toast(`Đã đổi sang ${p.fileIds.length} ảnh ngẫu nhiên cho bài #${orderInCat}.`, 'ok');
+        toast(`Đã đổi sang ${p.fileIds.length} ảnh${usedCats ? ` (${usedCats})` : ''} cho bài #${orderInCat}.`, 'ok');
         emit('flower');
       },
     }, [icon('refresh', 14), 'Đổi bộ ảnh']);
+
+    const openEditPostCatsModal = () => {
+      const picked = new Set(getPostCategories(p));
+      const wrap = el(
+        'div',
+        { className: 'stack', style: 'gap:6px;max-height:340px;overflow-y:auto;' },
+        state.flowerCategories.map((cat) => {
+          const mCnt = state.media.filter((m) => m.group === cat).length;
+          return el('label', {
+            className: 'chk',
+            style: 'padding:8px 10px;border:1px solid var(--border);border-radius:8px;justify-content:space-between;',
+          }, [
+            el('div', { className: 'row', style: 'gap:8px;' }, [
+              el('input', {
+                type: 'checkbox',
+                checked: picked.has(cat),
+                onChange: (e) => {
+                  if (e.target.checked) picked.add(cat);
+                  else picked.delete(cat);
+                },
+              }),
+              el('span', { text: cat, style: 'font-weight:500;' }),
+            ]),
+            el('span', { className: 'mono', text: `${mCnt} ảnh`, style: 'font-size:12px;color:var(--ink-muted);' }),
+          ]);
+        })
+      );
+      openModal({
+        title: `Danh mục cho Bài #${orderInCat}`,
+        body: [
+          el('p', {
+            className: 'field-help',
+            style: 'margin-bottom:10px;',
+            text: 'Chọn 1 hoặc nhiều danh mục (ví dụ: Hoa bó + Giỏ trái cây) để tự động lấy ảnh cân bằng từ tất cả các nhóm đã chọn.',
+          }),
+          wrap,
+        ],
+        actions: [
+          { label: 'Hủy', className: 'btn' },
+          {
+            label: 'Lưu danh mục',
+            className: 'btn btn-primary',
+            onClick: () => {
+              setPostCategories(p, [...picked]);
+              savePosts();
+              toast(`Đã cập nhật danh mục cho Bài #${orderInCat}.`, 'ok');
+              emit('flower');
+            },
+          },
+        ],
+      });
+    };
 
     const aiQuickBtn = el('button', {
       type: 'button',
@@ -1471,6 +1612,15 @@ export function renderFlowers({ navigate }) {
         el('div', { className: 'post-card-head' }, [
           el('div', { className: 'post-card-title' }, [
             el('span', { text: `Bài #${orderInCat}` }),
+            getPostCategories(p).length > 1
+              ? el('span', { className: 'meta-sep', text: '·' })
+              : null,
+            getPostCategories(p).length > 1
+              ? el('span', {
+                  style: 'font-size:12px;color:var(--primary);font-weight:500;',
+                  text: formatPostCategories(p),
+                })
+              : null,
             p.sourceSlot && SLOT_LABELS[p.sourceSlot]
               ? el('span', { className: 'meta-sep', text: '·' })
               : null,
@@ -1535,6 +1685,15 @@ export function renderFlowers({ navigate }) {
                 ])
               : null,
             reshuffleOneBtn,
+            !locked
+              ? el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm',
+                  text: getPostCategories(p).length > 1 ? `Đa danh mục (${getPostCategories(p).length})` : '+ Đa danh mục',
+                  title: 'Thêm hoặc bớt danh mục để lấy ảnh từ nhiều nhóm (ví dụ: Hoa + Giỏ trái cây)',
+                  onClick: openEditPostCatsModal,
+                })
+              : null,
           ]),
           el('div', { className: 'row', style: 'gap:8px;' }, [
             aiQuickBtn,

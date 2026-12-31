@@ -5,6 +5,8 @@ import {
   addMediaFiles,
   getMediaItem,
   getMediaObjectUrl,
+  ensureFlowerCategory,
+  setPostCategories,
   logActivity,
   emit,
 } from '../state.js';
@@ -12,6 +14,10 @@ import {
   el,
   parseStructuredPosts,
   extractPostIndexFromFilename,
+  classifyPostCategories,
+  distributeMultiCategoryMediaToPosts,
+  getPostCategories,
+  formatPostCategories,
   fmtDateTimeVN,
   getPostStatusMeta,
   parseHours,
@@ -23,6 +29,7 @@ import {
   createDateField,
   createFormatBar,
   autoGrowTextarea,
+  openModal,
   confirmDialog,
   openLightbox,
   toast,
@@ -108,6 +115,10 @@ export function renderComposer({ navigate }) {
     },
   });
 
+  const activePostsList = state.posts.filter(
+    (p) => p.status !== 'canceled' && !p.done && p.status !== 'published' && p.status !== 'scheduled_meta'
+  );
+
   const batchImgInput = el('input', {
     type: 'file',
     accept: 'image/jpeg,image/png,image/webp,image/gif',
@@ -121,7 +132,7 @@ export function renderComposer({ navigate }) {
 
       for (const media of added) {
         const idx = extractPostIndexFromFilename(media.name);
-        const post = idx ? state.posts[idx - 1] : null;
+        const post = idx ? activePostsList[idx - 1] : null;
         if (post && !post.done && post.status !== 'canceled') {
           if (!post.fileIds.includes(media.id)) post.fileIds.push(media.id);
           matched++;
@@ -142,7 +153,60 @@ export function renderComposer({ navigate }) {
     },
   });
 
-  let importCategory = '';
+  const openMultiCategoryModal = (post, displayNum) => {
+    const picked = new Set(getPostCategories(post));
+    const list = el(
+      'div',
+      { className: 'stack', style: 'gap:6px;max-height:340px;overflow-y:auto;' },
+      state.flowerCategories.map((cat) => {
+        const mCnt = state.media.filter((m) => m.group === cat).length;
+        return el('label', {
+          className: 'chk',
+          style: 'padding:8px 10px;border:1px solid var(--border);border-radius:8px;justify-content:space-between;',
+        }, [
+          el('div', { className: 'row', style: 'gap:8px;' }, [
+            el('input', {
+              type: 'checkbox',
+              checked: picked.has(cat),
+              onChange: (e) => {
+                if (e.target.checked) picked.add(cat);
+                else picked.delete(cat);
+              },
+            }),
+            el('span', { text: cat, style: 'font-weight:500;' }),
+          ]),
+          el('span', { className: 'mono', text: `${mCnt} ảnh`, style: 'font-size:12px;color:var(--ink-muted);' }),
+        ]);
+      })
+    );
+
+    openModal({
+      title: `Chọn danh mục cho Bài ${displayNum}`,
+      body: [
+        el('p', {
+          className: 'field-help',
+          style: 'margin-bottom:10px;',
+          text: 'Bạn có thể chọn 1 hoặc nhiều danh mục (ví dụ: Hoa bó + Giỏ trái cây) để hệ thống lấy ảnh cân bằng từ tất cả các danh mục đã chọn.',
+        }),
+        list,
+      ],
+      actions: [
+        { label: 'Hủy', className: 'btn' },
+        {
+          label: 'Lưu danh mục',
+          className: 'btn btn-primary',
+          onClick: () => {
+            setPostCategories(post, [...picked]);
+            savePosts();
+            toast(`Đã cập nhật danh mục cho Bài ${displayNum}.`, 'ok');
+            emit('posts');
+          },
+        },
+      ],
+    });
+  };
+
+  let importCategory = '__auto__';
   const importCatSel = el(
     'select',
     {
@@ -152,10 +216,32 @@ export function renderComposer({ navigate }) {
       },
     },
     [
+      el('option', { value: '__auto__', selected: true, text: 'Tự động phân loại theo nội dung (khuyến nghị)' }),
       el('option', { value: '', text: 'Không gắn danh mục' }),
       ...state.flowerCategories.map((c) => el('option', { value: c, text: c })),
     ]
   );
+
+  const summarizeCategories = (postsArr) => {
+    const counts = new Map();
+    let multiCount = 0;
+    postsArr.forEach((p) => {
+      const cats = getPostCategories(p);
+      if (cats.length >= 2) multiCount++;
+      cats.forEach((c) => counts.set(c, (counts.get(c) || 0) + 1));
+    });
+    const parts = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} (${n})`);
+    if (multiCount) parts.push(`Đa danh mục: ${multiCount} bài`);
+    return parts.join(', ');
+  };
+
+  const buildMediaByCategoryMap = () => {
+    const map = {};
+    state.flowerCategories.forEach((c) => {
+      map[c] = state.media.filter((m) => m.group === c).map((m) => m.id);
+    });
+    return map;
+  };
 
   root.appendChild(
     el('div', { className: 'panel', style: 'margin-bottom:16px;' }, [
@@ -166,7 +252,7 @@ export function renderComposer({ navigate }) {
         ]),
       ]),
       el('div', {}, [createFormatBar(bulkTa), bulkTa]),
-      el('div', { className: 'row', style: 'margin-top:10px;margin-bottom:12px;' }, [
+      el('div', { className: 'row', style: 'margin-top:10px;margin-bottom:12px;flex-wrap:wrap;' }, [
         el('button', {
           type: 'button',
           className: 'btn btn-primary',
@@ -182,22 +268,87 @@ export function renderComposer({ navigate }) {
               toast('Không tìm thấy nội dung bài viết hợp lệ.', 'bad');
               return;
             }
-            parsed.forEach((item) =>
-              state.posts.push(
-                createPost({
+            const created = [];
+            parsed.forEach((item) => {
+              let cats = [];
+              if (importCategory === '__auto__') {
+                const detected = classifyPostCategories({
                   text: item.text,
-                  category: importCategory || '',
-                  sourceDate: item.date || '',
-                  sourceSlot: item.slot || '',
                   productHint: item.productHint || '',
-                })
-              )
-            );
+                  availableCategories: state.flowerCategories,
+                });
+                cats = detected.map((c) => ensureFlowerCategory(c)).filter(Boolean);
+              } else if (importCategory) {
+                cats = [importCategory];
+              }
+              const postObj = createPost({
+                text: item.text,
+                category: cats[0] || '',
+                categories: cats,
+                sourceDate: item.date || '',
+                sourceSlot: item.slot || '',
+                productHint: item.productHint || '',
+              });
+              state.posts.push(postObj);
+              created.push(postObj);
+            });
             bulkTa.value = '';
             state.composer.bulkText = '';
             savePosts();
-            logActivity('post', `Đã tách và thêm ${parsed.length} bài viết`, importCategory ? `Danh mục: ${importCategory}` : '', 'ok');
-            toast(`Đã thêm ${parsed.length} bài viết${importCategory ? ` vào "${importCategory}"` : ''}.`, 'ok');
+            const catSummary = importCategory === '__auto__' ? summarizeCategories(created) : importCategory ? `Danh mục: ${importCategory}` : '';
+            importMsg.textContent = `Đã thêm ${created.length} bài viết.${catSummary ? ` Phân loại: ${catSummary}.` : ''}`;
+            logActivity('post', `Đã tách và thêm ${created.length} bài viết`, catSummary, 'ok');
+            toast(`Đã thêm ${created.length} bài viết${catSummary ? ` · ${catSummary}` : ''}.`, 'ok', 6500);
+            emit('posts');
+          },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          text: 'Tự phân loại & chia ảnh theo danh mục',
+          onClick: () => {
+            const targets = activePostsList.filter((p) => !p.ref);
+            if (!targets.length) {
+              toast('Chưa có bài viết chưa đăng nào để phân loại.', 'warn');
+              return;
+            }
+            targets.forEach((p) => {
+              const detected = classifyPostCategories({
+                text: p.text,
+                productHint: p.productHint || '',
+                availableCategories: state.flowerCategories,
+              });
+              const ensured = detected.map((c) => ensureFlowerCategory(c)).filter(Boolean);
+              if (ensured.length) setPostCategories(p, ensured);
+            });
+            const min = Math.max(1, Number.parseInt(state.flower.minPerPost, 10) || 3);
+            const max = Math.max(min, Number.parseInt(state.flower.maxPerPost, 10) || 4);
+            let assignedMsg = '';
+            if (state.media.length) {
+              const dist = distributeMultiCategoryMediaToPosts({
+                posts: targets,
+                mediaByCategory: buildMediaByCategoryMap(),
+                minPerPost: min,
+                maxPerPost: max,
+                cycle: true,
+                shuffle: true,
+              });
+              let imgCount = 0;
+              targets.forEach((p, i) => {
+                if (dist.assignments[i]?.length) {
+                  p.fileIds = dist.assignments[i];
+                  imgCount += p.fileIds.length;
+                }
+              });
+              assignedMsg = imgCount
+                ? ` Đã phân phối ${imgCount} lượt ảnh${dist.multiCategoryPosts ? ` (cân bằng ảnh cho ${dist.multiCategoryPosts} bài đa danh mục)` : ''}.`
+                : ' Chưa có ảnh đúng nhóm danh mục trong kho ảnh để tự gắn.';
+            }
+            savePosts();
+            const catSummary = summarizeCategories(targets);
+            importMsg.textContent = `Đã phân loại ${targets.length} bài: ${catSummary || 'chưa rõ danh mục'}.${assignedMsg}`;
+            logActivity('post', `Tự phân loại ${targets.length} bài viết`, `${catSummary}${assignedMsg}`, 'ok');
+            toast(`Đã phân loại ${targets.length} bài.${assignedMsg}`, 'ok', 6500);
             emit('posts');
           },
         }),
@@ -245,7 +396,8 @@ export function renderComposer({ navigate }) {
   const visiblePosts = state.posts
     .map((p, idx) => ({ p, idx }))
     .filter(({ p }) => p.status !== 'canceled' && !p.done && p.status !== 'published' && p.status !== 'scheduled_meta')
-    .filter(({ p }) => (!query ? true : (p.text || '').toLowerCase().includes(query)));
+    .filter(({ p }) => (!query ? true : (p.text || '').toLowerCase().includes(query)))
+    .map((item, visibleIdx) => ({ ...item, displayNum: visibleIdx + 1, visibleIdx }));
 
   if (historyHiddenCount > 0) {
     root.appendChild(
@@ -332,10 +484,10 @@ export function renderComposer({ navigate }) {
       el(
         'div',
         { className: 'panel', style: 'padding:0;overflow:hidden;' },
-        visiblePosts.map(({ p, idx }) => {
+        visiblePosts.map(({ p, displayNum }) => {
           const st = getPostStatusMeta(p);
           return el('div', { className: 'post-card-compact' }, [
-            el('strong', { className: 'mono', text: `Bài ${idx + 1}`, style: 'font-size:13px;' }),
+            el('strong', { className: 'mono', text: `Bài ${displayNum}`, style: 'font-size:13px;' }),
             el('div', { className: 'post-excerpt', text: (p.text || '(Chưa có văn bản)').replace(/\s+/g, ' ') }),
             el('span', { className: 'mono compact-hide-md', text: p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || 'Chưa đặt giờ', style: 'font-size:12px;color:var(--ink-muted);' }),
             el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
@@ -360,8 +512,9 @@ export function renderComposer({ navigate }) {
 
   // Full Card View
   const cards = el('div', { className: 'post-list' });
-  visiblePosts.forEach(({ p, idx }) => {
+  visiblePosts.forEach(({ p, idx, displayNum, visibleIdx }) => {
     const st = getPostStatusMeta(p);
+    const catLabel = formatPostCategories(p);
     const locked = state.busySend || p.done || p.status === 'sending';
     const ta = el('textarea', {
       value: p.text,
@@ -387,7 +540,7 @@ export function renderComposer({ navigate }) {
       value: timeVal,
       disabled: locked || p.now,
       style: 'width:124px;',
-      'aria-label': `Giờ đăng bài ${idx + 1}`,
+      'aria-label': `Giờ đăng bài ${displayNum}`,
       onChange: (e) => {
         const d = dateVal || state.settings.startDate;
         p.time = e.target.value ? `${d}T${e.target.value}` : '';
@@ -402,7 +555,7 @@ export function renderComposer({ navigate }) {
     const dateControl = createDateField({
       value: dateVal,
       disabled: locked || p.now,
-      ariaLabel: `Ngày đăng bài ${idx + 1}`,
+      ariaLabel: `Ngày đăng bài ${displayNum}`,
       onChange: (d) => {
         if (!d) {
           p.time = '';
@@ -458,7 +611,7 @@ export function renderComposer({ navigate }) {
             provider: state.settings.aiProvider,
             mode: 'single',
             action: 'edit',
-            posts: [{ idx: idx + 1, text: p.text }],
+            posts: [{ idx: displayNum, text: p.text }],
             variants: 1,
           });
           p.prevText = p.text;
@@ -466,8 +619,8 @@ export function renderComposer({ navigate }) {
           p.msg = 'Đã biên tập bằng AI. Bạn có thể bấm "Hoàn tác" nếu muốn khôi phục bản gốc.';
           p.msgTone = 'ok';
           savePosts();
-          logActivity('ai', `Biên tập nhanh Bài ${idx + 1}`, `Nhà cung cấp: ${state.settings.aiProvider}`, 'ok');
-          toast(`Đã biên tập Bài ${idx + 1} bằng AI.`, 'ok');
+          logActivity('ai', `Biên tập nhanh Bài ${displayNum}`, `Nhà cung cấp: ${state.settings.aiProvider}`, 'ok');
+          toast(`Đã biên tập Bài ${displayNum} bằng AI.`, 'ok');
           emit('posts');
         } catch (err) {
           toast(err?.message || 'Chưa biên tập được bằng AI.', 'bad');
@@ -481,11 +634,11 @@ export function renderComposer({ navigate }) {
       el('article', { className: 'post-card' }, [
         el('div', { className: 'post-card-head' }, [
           el('div', { className: 'post-card-title' }, [
-            el('span', { text: `Bài ${idx + 1}` }),
+            el('span', { text: `Bài ${displayNum}` }),
             el('span', { className: 'meta-sep', text: '·' }),
             el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
-            p.category ? el('span', { className: 'meta-sep', text: '·' }) : null,
-            p.category ? el('span', { style: 'font-size:12px;color:var(--primary);font-weight:500;', text: p.category }) : null,
+            catLabel ? el('span', { className: 'meta-sep', text: '·' }) : null,
+            catLabel ? el('span', { style: 'font-size:12px;color:var(--primary);font-weight:500;', text: catLabel }) : null,
             p.fileIds.length ? el('span', { className: 'meta-sep', text: '·' }) : null,
             p.fileIds.length ? el('span', { className: 'mono', text: `${p.fileIds.length} ảnh`, style: 'font-size:12px;color:var(--ink-muted);' }) : null,
             slotConflict ? el('span', { className: 'status-text bad', style: 'font-size:12px;', text: '· Trùng giờ' }) : null,
@@ -500,11 +653,12 @@ export function renderComposer({ navigate }) {
             el('button', {
               type: 'button',
               className: 'btn btn-sm',
-              disabled: locked || idx === 0,
+              disabled: locked || visibleIdx === 0,
               text: 'Lên trên',
               onClick: () => {
-                if (idx > 0) {
-                  [state.posts[idx - 1], state.posts[idx]] = [state.posts[idx], state.posts[idx - 1]];
+                if (visibleIdx > 0) {
+                  const prevIdx = visiblePosts[visibleIdx - 1].idx;
+                  [state.posts[prevIdx], state.posts[idx]] = [state.posts[idx], state.posts[prevIdx]];
                   savePosts();
                   emit('posts');
                 }
@@ -515,16 +669,19 @@ export function renderComposer({ navigate }) {
               className: 'btn btn-sm',
               text: 'Nhân bản',
               onClick: () => {
+                const clonedCats = getPostCategories(p);
                 const clone = createPost({
                   text: p.text,
+                  category: clonedCats[0] || '',
+                  categories: clonedCats,
                   fileIds: [...p.fileIds],
                   draft: true,
                   status: 'draft',
                 });
                 state.posts.splice(idx + 1, 0, clone);
                 savePosts();
-                logActivity('post', `Đã nhân bản Bài ${idx + 1}`, '', 'info');
-                toast(`Đã nhân bản thành Bài ${idx + 2}.`, 'ok');
+                logActivity('post', `Đã nhân bản Bài ${displayNum}`, '', 'info');
+                toast(`Đã nhân bản thành Bài ${displayNum + 1}.`, 'ok');
                 emit('posts');
               },
             }),
@@ -535,7 +692,7 @@ export function renderComposer({ navigate }) {
               text: 'Xóa',
               onClick: async () => {
                 const ok = await confirmDialog({
-                  title: `Xóa Bài ${idx + 1}`,
+                  title: `Xóa Bài ${displayNum}`,
                   message: 'Bài viết sẽ bị xóa khỏi danh sách. Bạn vẫn có thể giữ ảnh trong Thư viện ảnh.',
                   confirmLabel: 'Xóa bài',
                   danger: true,
@@ -543,7 +700,7 @@ export function renderComposer({ navigate }) {
                 if (!ok) return;
                 state.posts.splice(idx, 1);
                 savePosts();
-                logActivity('post', `Đã xóa Bài ${idx + 1}`, '', 'info');
+                logActivity('post', `Đã xóa Bài ${displayNum}`, '', 'info');
                 emit('posts');
               },
             }),
@@ -594,7 +751,7 @@ export function renderComposer({ navigate }) {
                     multiple: true,
                     hidden: true,
                     onChange: async (e) => {
-                      const { added, rejected } = await addMediaFiles(e.target.files, `Bài ${idx + 1}`);
+                      const { added, rejected } = await addMediaFiles(e.target.files, `Bài ${displayNum}`);
                       added.forEach((m) => p.fileIds.push(m.id));
                       savePosts();
                       if (rejected.length) toast(`Bỏ qua ${rejected.length} tệp ảnh không hợp lệ.`, 'warn');
@@ -604,23 +761,13 @@ export function renderComposer({ navigate }) {
                 ])
               : null,
             !locked && state.flowerCategories.length
-              ? el(
-                  'select',
-                  {
-                    value: p.category || '',
-                    'aria-label': `Danh mục hoa cho bài ${idx + 1}`,
-                    style: 'width:auto;min-height:32px;padding:4px 8px;font-size:12.5px;',
-                    onChange: (e) => {
-                      p.category = e.target.value;
-                      savePosts();
-                      emit('posts');
-                    },
-                  },
-                  [
-                    el('option', { value: '', text: 'Danh mục hoa…' }),
-                    ...state.flowerCategories.map((c) => el('option', { value: c, selected: p.category === c, text: c })),
-                  ]
-                )
+              ? el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm',
+                  text: catLabel ? `Danh mục: ${catLabel}` : 'Chọn danh mục',
+                  title: 'Chọn 1 hoặc nhiều danh mục (ví dụ: Hoa bó + Giỏ trái cây)',
+                  onClick: () => openMultiCategoryModal(p, displayNum),
+                })
               : null,
           ]),
           el('div', { className: 'row', style: 'gap:8px;' }, [
