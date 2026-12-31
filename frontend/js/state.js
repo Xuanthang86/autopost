@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
   settings: 'autopost_settings_v1',
   activity: 'autopost_activity_v1',
   flowerCategories: 'autopost_flower_categories_v1',
+  flowerCustomDays: 'autopost_flower_custom_days_v1',
   appId: 'fp_app',
   cfgId: 'fp_cfg',
 };
@@ -75,9 +76,14 @@ export const state = {
     shuffle: true,
     replaceExisting: true,
     stripInternalMeta: true,
+    scheduleMode: 'consecutive', // 'consecutive' | 'custom_days'
+    scheduleDays: 30,
     postsPerDay: 2,
+    customHoursText: '',
+    avoidConflicts: true,
     respectFileDates: false,
     scheduleStart: fmtDate(new Date()),
+    customDaysByCategory: {}, // { [category]: [{ date: 'YYYY-MM-DD', hours: '08:00, 19:30' }] }
     search: '',
     showAllMedia: false,
   },
@@ -306,6 +312,11 @@ export async function renameFlowerCategory(oldName, rawNewName) {
     }
   }
 
+  if (state.flower.customDaysByCategory && state.flower.customDaysByCategory[oldName]) {
+    state.flower.customDaysByCategory[next] = state.flower.customDaysByCategory[oldName];
+    delete state.flower.customDaysByCategory[oldName];
+    saveFlowerCustomDays();
+  }
   if (state.flower.activeCategory === oldName) state.flower.activeCategory = next;
   logActivity('system', `Đã đổi tên danh mục "${oldName}" → "${next}"`, '', 'info');
   emit('all');
@@ -331,6 +342,19 @@ export function deleteFlowerCategory(name) {
   logActivity('system', `Đã xóa danh mục hoa "${name}"`, 'Các bài viết và ảnh vẫn được giữ nguyên.', 'info');
   emit('all');
   return true;
+}
+
+export function saveFlowerCustomDays() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.flowerCustomDays, JSON.stringify(state.flower.customDaysByCategory || {}));
+  } catch {}
+}
+
+export function getFlowerCustomDays(category) {
+  const map = state.flower.customDaysByCategory || (state.flower.customDaysByCategory = {});
+  if (!category) return [];
+  if (!Array.isArray(map[category])) map[category] = [];
+  return map[category];
 }
 
 export function loadStateFromStorage() {
@@ -381,6 +405,18 @@ export function loadStateFromStorage() {
       } else if (!cleaned.length) {
         state.flower.activeCategory = '';
       }
+    }
+  } catch {}
+
+  try {
+    const rawCatDays = JSON.parse(localStorage.getItem(STORAGE_KEYS.flowerCustomDays) || '{}');
+    if (rawCatDays && typeof rawCatDays === 'object' && !Array.isArray(rawCatDays)) {
+      const cleanedMap = {};
+      for (const [cat, list] of Object.entries(rawCatDays)) {
+        if (!Array.isArray(list)) continue;
+        cleanedMap[cat] = list.filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date));
+      }
+      state.flower.customDaysByCategory = cleanedMap;
     }
   } catch {}
 
@@ -620,6 +656,7 @@ export async function clearAllLocalData() {
   state.customDays = [];
   state.activity = [];
   state.media = [];
+  state.flower.customDaysByCategory = {};
   for (const url of mediaBlobUrlCache.values()) URL.revokeObjectURL(url);
   mediaBlobUrlCache.clear();
   try {

@@ -29,6 +29,7 @@ import {
 } from '../components/ui.js';
 import { openSendConfirmation, previewPostModal, isPostEligibleToSend } from '../services/publishRunner.js';
 import { requestAiEdit } from '../services/aiClient.js';
+import { describeSlotConflict } from '../components/scheduleConflictModal.js';
 
 export function renderComposer({ navigate }) {
   const root = el('div');
@@ -360,6 +361,7 @@ export function renderComposer({ navigate }) {
 
     const dateVal = p.time ? p.time.slice(0, 10) : '';
     const timeVal = p.time && p.time.length >= 16 ? p.time.slice(11, 16) : '';
+    const slotConflict = !p.now && p.time ? describeSlotConflict(p.time, p.id) : null;
 
     const timeInp = el('input', {
       type: 'time',
@@ -372,6 +374,8 @@ export function renderComposer({ navigate }) {
         p.time = e.target.value ? `${d}T${e.target.value}` : '';
         if (p.time && !p.done && !p.draft && !p.ref) p.status = 'queued';
         savePosts();
+        const clash = describeSlotConflict(p.time, p.id);
+        if (clash) toast(`Cảnh báo: ${clash.message}`, 'warn', 5500);
         emit('posts');
       },
     });
@@ -388,6 +392,8 @@ export function renderComposer({ navigate }) {
           if (!p.done && !p.draft && !p.ref) p.status = 'queued';
         }
         savePosts();
+        const clash = describeSlotConflict(p.time, p.id);
+        if (clash) toast(`Cảnh báo: ${clash.message}`, 'warn', 5500);
         emit('posts');
       },
     });
@@ -463,6 +469,7 @@ export function renderComposer({ navigate }) {
             p.category ? el('span', { style: 'font-size:12px;color:var(--primary);font-weight:500;', text: p.category }) : null,
             p.fileIds.length ? el('span', { className: 'meta-sep', text: '·' }) : null,
             p.fileIds.length ? el('span', { className: 'mono', text: `${p.fileIds.length} ảnh`, style: 'font-size:12px;color:var(--ink-muted);' }) : null,
+            slotConflict ? el('span', { className: 'status-text bad', style: 'font-size:12px;', text: '· Trùng giờ' }) : null,
           ]),
           el('div', { className: 'row', style: 'gap:6px;' }, [
             el('button', {
@@ -646,6 +653,13 @@ export function renderComposer({ navigate }) {
               })
             : null,
         ]),
+        slotConflict
+          ? el('div', {
+              className: 'notice warn',
+              style: 'margin-top:10px;font-size:12.5px;',
+              text: slotConflict.message,
+            })
+          : null,
         p.msg
           ? el('div', {
               className: `notice ${p.msgTone === 'ok' ? 'ok' : p.msgTone === 'bad' ? 'bad' : 'info'}`,

@@ -10,16 +10,23 @@ import {
   addFlowerCategory,
   renameFlowerCategory,
   deleteFlowerCategory,
+  saveFlowerCustomDays,
+  getFlowerCustomDays,
   logActivity,
   emit,
 } from '../state.js';
 import {
   el,
+  HOUR_PRESETS,
   parseStructuredPosts,
   distributeMediaToPosts,
   computeGoldenSchedule,
+  addDaysISO,
+  collectOccupiedSlots,
+  findScheduleConflicts,
   fmtDate,
   fmtDateTimeVN,
+  fmtDayVN,
   fmtDMY,
   getPostStatusMeta,
   parseHours,
@@ -36,6 +43,11 @@ import {
   openLightbox,
   toast,
 } from '../components/ui.js';
+import {
+  openOccupiedScheduleModal,
+  resolveScheduleConflicts,
+  describeSlotConflict,
+} from '../components/scheduleConflictModal.js';
 import { openSendConfirmation, previewPostModal, isPostEligibleToSend } from '../services/publishRunner.js';
 import { requestAiEdit } from '../services/aiClient.js';
 
@@ -687,39 +699,109 @@ export function renderFlowers({ navigate }) {
     emit('flower');
   };
 
+  const allConflicts = findScheduleConflicts(state.posts);
+  const catCustomDays = getFlowerCustomDays(activeCat);
+  const schedMode = state.flower.scheduleMode === 'custom_days' ? 'custom_days' : 'consecutive';
+  const perDay = Number(state.flower.postsPerDay) === 2 ? 2 : 1;
+  const schedDays = Math.max(0, Number.parseInt(state.flower.scheduleDays, 10) || 0);
+  const avoidConflicts = state.flower.avoidConflicts !== false;
+  const fixedHours = parseHours(state.flower.customHoursText, true);
+
+  const countCustomDaySlots = () => {
+    const excludeIds = new Set(editablePosts.filter((p) => !p.now).map((p) => p.id));
+    const taken = avoidConflicts ? collectOccupiedSlots(state.posts, { excludeIds }) : null;
+    const minMs = Date.now() + 15 * 60_000;
+    let total = 0;
+    let free = 0;
+    for (const entry of catCustomDays) {
+      const hs = parseHours(entry.hours, true);
+      for (const h of hs) {
+        const key = `${entry.date}T${h}`;
+        const dt = new Date(`${key}:00`);
+        if (Number.isNaN(dt.getTime()) || dt.getTime() <= minMs) continue;
+        total++;
+        if (!taken || !taken.has(key)) free++;
+      }
+    }
+    return { total, free };
+  };
+
   const applyCategoryGoldenSchedule = () => {
     const schedTargets = editablePosts.filter((p) => !p.now);
     if (!schedTargets.length) {
       toast('Chưa có bài viết nào cần xếp lịch (các bài đang để Đăng ngay hoặc đã đăng xong).', 'warn');
       return;
     }
-    const perDay = Number(state.flower.postsPerDay) === 2 ? 2 : 1;
+
+    if (schedMode === 'custom_days' && !catCustomDays.length) {
+      toast('Hãy thêm ít nhất 1 ngày tùy chọn cho danh mục hoa này trước khi xếp lịch.', 'warn');
+      return;
+    }
+
+    const excludeIds = new Set(schedTargets.map((p) => p.id));
+    const occupied = avoidConflicts ? collectOccupiedSlots(state.posts, { excludeIds }) : null;
+    const startVal = state.flower.scheduleStart || fmtDate(new Date());
+
     const plan = computeGoldenSchedule({
       posts: schedTargets,
-      startDate: state.flower.scheduleStart || fmtDate(new Date()),
+      startDate: startVal,
       postsPerDay: perDay,
-      respectFileDates: state.flower.respectFileDates,
+      maxDays: schedMode === 'consecutive' ? schedDays : 0,
+      respectFileDates: schedMode === 'consecutive' && state.flower.respectFileDates,
+      customHours: schedMode === 'consecutive' && fixedHours.length >= perDay ? fixedHours : [],
+      customSlots: schedMode === 'custom_days' ? catCustomDays : null,
+      occupiedSlots: occupied,
+      avoidConflicts,
     });
 
     let count = 0;
     let fileDatesUsed = 0;
+    let skippedConflicts = 0;
+    let unassigned = 0;
     schedTargets.forEach((p, idx) => {
       const slot = plan[idx];
-      if (!slot || !slot.time) return;
+      if (!slot || !slot.time) {
+        unassigned++;
+        return;
+      }
       p.time = slot.time;
       if (slot.usedFileDate) fileDatesUsed++;
+      if (slot.skippedConflict) skippedConflicts++;
       if (!p.done && !p.draft && !p.ref) p.status = 'queued';
       p.updatedAt = new Date().toISOString();
       count++;
     });
     savePosts();
-    const desc = fileDatesUsed
-      ? `Giữ ngày từ file cho ${fileDatesUsed} bài & gán giờ vàng ${perDay} bài/ngày.`
-      : `Từ ngày ${fmtDMY(state.flower.scheduleStart)} · ${perDay} bài/ngày (giờ vàng).`;
-    logActivity('schedule', `Đã xếp lịch giờ vàng cho ${count} bài (${activeCat})`, desc, 'ok');
-    toast(`Đã xếp lịch ${count} bài (${perDay} bài/ngày, tự chọn khung giờ vàng). Bạn vẫn sửa riêng ngày/giờ từng bài ở dưới.`, 'ok', 6500);
+
+    const parts = [];
+    if (schedMode === 'custom_days') {
+      parts.push(`Theo ${catCustomDays.length} ngày tùy chọn của "${activeCat}".`);
+    } else if (fileDatesUsed) {
+      parts.push(`Giữ ngày từ file cho ${fileDatesUsed} bài & gán giờ vàng ${perDay} bài/ngày.`);
+    } else {
+      parts.push(`Từ ngày ${fmtDMY(startVal)}${schedDays ? ` (${schedDays} ngày liên tiếp)` : ''} · ${perDay} bài/ngày.`);
+    }
+    if (skippedConflicts) parts.push(`Đã tự né ${skippedConflicts} mốc giờ bị trùng.`);
+    if (unassigned) parts.push(`Còn ${unassigned} bài chưa đủ khung giờ trống — hãy tăng số ngày hoặc thêm giờ.`);
+
+    const desc = parts.join(' ');
+    logActivity('schedule', `Đã xếp lịch cho ${count}/${schedTargets.length} bài (${activeCat})`, desc, unassigned ? 'warn' : 'ok');
+    toast(`Đã xếp lịch ${count}/${schedTargets.length} bài. ${skippedConflicts ? `Đã tự né ${skippedConflicts} giờ trùng. ` : ''}${unassigned ? `Còn ${unassigned} bài chưa đủ khung giờ.` : 'Bạn vẫn sửa riêng ngày/giờ từng bài ở dưới.'}`, unassigned ? 'warn' : 'ok', 7000);
     emit('flower');
   };
+
+  let pickCustomDayVal = state.flower.scheduleStart || fmtDate(new Date());
+  const customHoursPresetDefault = state.settings.defaultHours || '08:00, 19:30';
+  const customSlotStats = schedMode === 'custom_days' ? countCustomDaySlots() : null;
+  const effectiveEndDate =
+    schedDays > 0
+      ? addDaysISO(state.flower.scheduleStart || fmtDate(new Date()), schedDays - 1)
+      : editablePosts.length
+        ? addDaysISO(state.flower.scheduleStart || fmtDate(new Date()), Math.max(0, Math.ceil(editablePosts.length / perDay) - 1))
+        : state.flower.scheduleStart || fmtDate(new Date());
+  const capacitySlots = schedDays > 0 ? schedDays * perDay : editablePosts.length;
+  const conflictCount = allConflicts.duplicateSlots.length;
+  const otherOccupiedCount = Math.max(0, allConflicts.totalOccupiedSlots - editablePosts.filter((p) => !p.now && p.time).length);
 
   root.appendChild(
     el('div', { className: 'grid-2', style: 'margin-bottom:16px;' }, [
@@ -842,78 +924,293 @@ export function renderFlowers({ navigate }) {
         ]),
       ]),
 
-      // Auto golden-hour schedule card (1 or 2 posts/day)
+      // Auto golden-hour + custom multi-date schedule + conflict checker card
       el('div', { className: 'panel' }, [
         el('div', { className: 'panel-head', style: 'margin-bottom:10px;' }, [
           el('div', {}, [
-            el('h2', { className: 'panel-title', text: '5. Xếp lịch tự động khung giờ vàng' }),
-            el('p', { className: 'panel-desc', text: 'Chọn 1 bài/ngày hoặc 2 bài/ngày (sáng & tối). Bạn vẫn chỉnh sửa ngày giờ riêng ở từng bài.' }),
+            el('h2', { className: 'panel-title', text: '5. Xếp lịch đăng & chống trùng lặp' }),
+            el('p', {
+              className: 'panel-desc',
+              text: 'Hỗ trợ đăng liên tiếp 30 ngày (1–2 bài/ngày giờ vàng) hoặc chọn nhiều ngày/giờ khác nhau cho danh mục hoa này.',
+            }),
           ]),
         ]),
         el('div', { className: 'stack', style: 'gap:12px;margin-bottom:12px;' }, [
           el('label', { className: 'field' }, [
-            el('span', { className: 'field-label', text: 'Tần suất đăng mỗi ngày' }),
+            el('span', { className: 'field-label', text: 'Chế độ xếp lịch' }),
             el('div', { className: 'segmented', style: 'width:100%;display:flex;' }, [
               el('button', {
                 type: 'button',
-                className: `seg-btn${Number(state.flower.postsPerDay) === 1 ? ' active' : ''}`,
+                className: `seg-btn${schedMode === 'consecutive' ? ' active' : ''}`,
                 style: 'flex:1;',
-                text: '1 bài / ngày (giờ vàng)',
+                text: 'Ngày liên tiếp (giờ vàng)',
                 onClick: () => {
-                  state.flower.postsPerDay = 1;
+                  state.flower.scheduleMode = 'consecutive';
                   emit('flower');
                 },
               }),
               el('button', {
                 type: 'button',
-                className: `seg-btn${Number(state.flower.postsPerDay) === 2 ? ' active' : ''}`,
+                className: `seg-btn${schedMode === 'custom_days' ? ' active' : ''}`,
                 style: 'flex:1;',
-                text: '2 bài / ngày (sáng & tối)',
+                text: 'Nhiều ngày giờ tùy chọn',
                 onClick: () => {
-                  state.flower.postsPerDay = 2;
+                  state.flower.scheduleMode = 'custom_days';
                   emit('flower');
                 },
               }),
             ]),
           ]),
-          el('div', { className: 'field' }, [
-            el('span', { className: 'field-label', text: 'Bắt đầu xếp lịch từ ngày' }),
-            createDateField({
-              value: state.flower.scheduleStart,
-              ariaLabel: 'Ngày bắt đầu xếp lịch danh mục hoa',
-              onChange: (v) => {
-                state.flower.scheduleStart = v || fmtDate(new Date());
+
+          // Consecutive days mode controls
+          ...(schedMode === 'consecutive'
+            ? [
+                el('label', { className: 'field' }, [
+                  el('span', { className: 'field-label', text: 'Tần suất đăng mỗi ngày' }),
+                  el('div', { className: 'segmented', style: 'width:100%;display:flex;' }, [
+                    el('button', {
+                      type: 'button',
+                      className: `seg-btn${perDay === 1 ? ' active' : ''}`,
+                      style: 'flex:1;',
+                      text: '1 bài / ngày (giờ vàng)',
+                      onClick: () => {
+                        state.flower.postsPerDay = 1;
+                        emit('flower');
+                      },
+                    }),
+                    el('button', {
+                      type: 'button',
+                      className: `seg-btn${perDay === 2 ? ' active' : ''}`,
+                      style: 'flex:1;',
+                      text: '2 bài / ngày (sáng & tối)',
+                      onClick: () => {
+                        state.flower.postsPerDay = 2;
+                        emit('flower');
+                      },
+                    }),
+                  ]),
+                ]),
+                el('div', { className: 'grid-2' }, [
+                  el('div', { className: 'field' }, [
+                    el('span', { className: 'field-label', text: 'Bắt đầu từ ngày' }),
+                    createDateField({
+                      value: state.flower.scheduleStart,
+                      ariaLabel: 'Ngày bắt đầu xếp lịch danh mục hoa',
+                      onChange: (v) => {
+                        state.flower.scheduleStart = v || fmtDate(new Date());
+                        emit('flower');
+                      },
+                    }),
+                  ]),
+                  el('label', { className: 'field' }, [
+                    el('span', { className: 'field-label', text: 'Số ngày liên tiếp (0 = tự đủ)' }),
+                    el('input', {
+                      type: 'number',
+                      min: 0,
+                      max: 365,
+                      value: schedDays,
+                      onChange: (e) => {
+                        state.flower.scheduleDays = Math.max(0, Math.min(365, Number.parseInt(e.target.value, 10) || 0));
+                        emit('flower');
+                      },
+                    }),
+                  ]),
+                ]),
+                el('label', { className: 'field' }, [
+                  el('span', { className: 'field-label', text: 'Cố định giờ đăng mỗi ngày (tùy chọn — bỏ trống để tự xoay giờ vàng)' }),
+                  el('input', {
+                    type: 'text',
+                    value: state.flower.customHoursText || '',
+                    placeholder: perDay === 2 ? 'Ví dụ: 08:00, 19:30' : 'Ví dụ: 09:00',
+                    onChange: (e) => {
+                      state.flower.customHoursText = e.target.value;
+                    },
+                  }),
+                ]),
+                postsWithFileDates > 0
+                  ? el('label', { className: 'chk' }, [
+                      el('input', {
+                        type: 'checkbox',
+                        checked: Boolean(state.flower.respectFileDates),
+                        onChange: (e) => {
+                          state.flower.respectFileDates = e.target.checked;
+                          emit('flower');
+                        },
+                      }),
+                      `Giữ ngày có sẵn trong file (${postsWithFileDates} bài) & tự chọn giờ vàng sáng/tối`,
+                    ])
+                  : null,
+              ]
+            : [
+                // Custom discrete dates & hours mode for ONE flower category
+                el('div', { className: 'row', style: 'gap:8px;align-items:flex-end;' }, [
+                  el('div', { className: 'field', style: 'flex:1;min-width:140px;' }, [
+                    el('span', { className: 'field-label', text: 'Chọn ngày cần đăng' }),
+                    createDateField({
+                      value: pickCustomDayVal,
+                      ariaLabel: 'Chọn ngày tùy chọn cho danh mục hoa',
+                      onChange: (v) => {
+                        pickCustomDayVal = v;
+                      },
+                    }),
+                  ]),
+                  el('button', {
+                    type: 'button',
+                    className: 'btn btn-sm',
+                    text: '+ Thêm ngày',
+                    onClick: () => {
+                      if (!pickCustomDayVal) return;
+                      if (catCustomDays.some((d) => d.date === pickCustomDayVal)) {
+                        toast('Ngày này đã có trong danh sách của danh mục.', 'warn');
+                        return;
+                      }
+                      catCustomDays.push({ date: pickCustomDayVal, hours: customHoursPresetDefault });
+                      catCustomDays.sort((a, b) => a.date.localeCompare(b.date));
+                      saveFlowerCustomDays();
+                      emit('flower');
+                    },
+                  }),
+                  el('button', {
+                    type: 'button',
+                    className: 'btn btn-sm',
+                    text: '+ Thêm 5 ngày tiếp',
+                    title: 'Tự động thêm 5 ngày liên tiếp tính từ ngày đang chọn hoặc ngày cuối cùng',
+                    onClick: () => {
+                      const lastDate = catCustomDays.length
+                        ? addDaysISO(catCustomDays[catCustomDays.length - 1].date, 1)
+                        : pickCustomDayVal || state.flower.scheduleStart || fmtDate(new Date());
+                      let added = 0;
+                      for (let i = 0; i < 5; i++) {
+                        const d = addDaysISO(lastDate, i);
+                        if (!catCustomDays.some((x) => x.date === d)) {
+                          catCustomDays.push({ date: d, hours: customHoursPresetDefault });
+                          added++;
+                        }
+                      }
+                      catCustomDays.sort((a, b) => a.date.localeCompare(b.date));
+                      saveFlowerCustomDays();
+                      toast(`Đã thêm ${added} ngày cho "${activeCat}".`, 'ok');
+                      emit('flower');
+                    },
+                  }),
+                ]),
+                catCustomDays.length
+                  ? el(
+                      'div',
+                      { className: 'stack', style: 'gap:6px;max-height:200px;overflow-y:auto;padding-right:4px;' },
+                      catCustomDays.map((item, idx) =>
+                        el('div', { className: 'dayrow', style: 'grid-template-columns:minmax(130px, 1fr) minmax(110px, 1fr) auto auto;' }, [
+                          el('strong', { text: fmtDayVN(item.date), style: 'font-size:12.5px;' }),
+                          el('input', {
+                            type: 'text',
+                            value: item.hours,
+                            placeholder: '08:00, 19:30',
+                            onInput: (e) => {
+                              item.hours = e.target.value;
+                              saveFlowerCustomDays();
+                            },
+                          }),
+                          el('select', {
+                            style: 'width:116px;',
+                            onChange: (e) => {
+                              if (!e.target.value) return;
+                              item.hours = e.target.value;
+                              saveFlowerCustomDays();
+                              emit('flower');
+                            },
+                          }, [
+                            el('option', { value: '', text: 'Mẫu giờ' }),
+                            ...HOUR_PRESETS.map(([lbl, val]) => el('option', { value: val, text: lbl })),
+                          ]),
+                          el('button', {
+                            type: 'button',
+                            className: 'btn btn-sm btn-danger',
+                            text: 'Bỏ',
+                            onClick: () => {
+                              catCustomDays.splice(idx, 1);
+                              saveFlowerCustomDays();
+                              emit('flower');
+                            },
+                          }),
+                        ])
+                      )
+                    )
+                  : el('p', {
+                      className: 'field-help',
+                      text: `Chưa có ngày tùy chọn nào cho "${activeCat}". Hãy chọn ngày rồi bấm "+ Thêm ngày" để đăng nhiều bài ở nhiều ngày/giờ khác nhau.`,
+                    }),
+                catCustomDays.length
+                  ? el('div', { className: 'row-between' }, [
+                      el('span', {
+                        className: 'field-help mono',
+                        text: `${catCustomDays.length} ngày · ${customSlotStats.free}/${customSlotStats.total} khung giờ trống · ${editablePosts.length} bài chờ`,
+                      }),
+                      el('button', {
+                        type: 'button',
+                        className: 'btn btn-sm',
+                        text: 'Xóa hết ngày đã chọn',
+                        onClick: () => {
+                          catCustomDays.splice(0, catCustomDays.length);
+                          saveFlowerCustomDays();
+                          emit('flower');
+                        },
+                      }),
+                    ])
+                  : null,
+              ]),
+
+          el('label', { className: 'chk' }, [
+            el('input', {
+              type: 'checkbox',
+              checked: avoidConflicts,
+              onChange: (e) => {
+                state.flower.avoidConflicts = e.target.checked;
+                emit('flower');
               },
             }),
+            'Tránh trùng ngày/giờ với các bài đã có (tất cả danh mục & bản nháp)',
           ]),
-          postsWithFileDates > 0
-            ? el('label', { className: 'chk' }, [
-                el('input', {
-                  type: 'checkbox',
-                  checked: Boolean(state.flower.respectFileDates),
-                  onChange: (e) => {
-                    state.flower.respectFileDates = e.target.checked;
-                    emit('flower');
-                  },
-                }),
-                `Giữ ngày có sẵn trong file (${postsWithFileDates} bài) & tự chọn giờ vàng sáng/tối`,
-              ])
+        ]),
+
+        el('div', {
+          className: `notice ${conflictCount > 0 ? 'warn' : 'info'}`,
+          style: 'margin-bottom:12px;font-size:13px;',
+          text: [
+            schedMode === 'consecutive'
+              ? `Dự kiến: ${fmtDMY(state.flower.scheduleStart)} → ${fmtDMY(effectiveEndDate)} (${schedDays > 0 ? `${schedDays} ngày × ${perDay} bài/ngày = ${capacitySlots} khung giờ` : `tự xếp đủ ${editablePosts.length} bài · ${perDay} bài/ngày`}).`
+              : `Chế độ nhiều ngày tùy chọn cho "${activeCat}": tự phân bổ lần lượt vào các mốc giờ bạn đã chọn.`,
+            otherOccupiedCount > 0 ? ` Đang có ${otherOccupiedCount} mốc giờ từ bài khác.` : '',
+            conflictCount > 0 ? ` Cảnh báo: phát hiện ${conflictCount} khung giờ đang bị trùng lặp!` : '',
+            ' (Lưu ý: Facebook nhận hẹn lịch trực tiếp tối đa ~29 ngày tới.)',
+          ].join(''),
+        }),
+
+        el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            text:
+              schedMode === 'custom_days'
+                ? `Xếp lịch theo ngày tùy chọn (${catCustomDays.length} ngày)`
+                : schedDays > 0
+                  ? `Tự động xếp lịch ${schedDays} ngày (${perDay} bài/ngày)`
+                  : `Tự động xếp lịch (${perDay} bài/ngày)`,
+            onClick: applyCategoryGoldenSchedule,
+          }),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            onClick: () => openOccupiedScheduleModal({ activeCategory: activeCat, postsPerDay: perDay, emitReason: 'flower' }),
+          }, [icon('calendar', 14), `Kiểm tra lịch đã có (${allConflicts.totalOccupiedSlots})`]),
+          conflictCount > 0
+            ? el('button', {
+                type: 'button',
+                className: 'btn btn-sm',
+                text: `Tự động gỡ ${conflictCount} giờ trùng`,
+                onClick: () => resolveScheduleConflicts({ category: '', postsPerDay: perDay, emitReason: 'flower' }),
+              })
             : null,
         ]),
-        el('div', {
-          className: 'notice info',
-          style: 'margin-bottom:12px;font-size:13px;',
-          text:
-            Number(state.flower.postsPerDay) === 2
-              ? 'Hệ thống tự chọn khung giờ vàng sáng & tối cách đều nhau (ví dụ 08:00 & 19:30, 08:30 & 20:00, 09:00 & 19:30…). Lưu ý: Facebook chỉ nhận hẹn lịch tối đa khoảng 29 ngày tới.'
-              : 'Hệ thống tự chọn 1 khung giờ vàng tối ưu mỗi ngày (08:00, 19:30, 11:30, 20:00, 09:00, 17:30…). Lưu ý: Facebook chỉ nhận hẹn lịch tối đa khoảng 29 ngày tới.',
-        }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-primary',
-          text: `Tự động xếp lịch (${Number(state.flower.postsPerDay) === 2 ? '2 bài/ngày' : '1 bài/ngày'})`,
-          onClick: applyCategoryGoldenSchedule,
-        }),
       ]),
     ])
   );
@@ -993,6 +1290,8 @@ export function renderFlowers({ navigate }) {
     const dateVal = p.time ? p.time.slice(0, 10) : '';
     const timeVal = p.time && p.time.length >= 16 ? p.time.slice(11, 16) : '';
 
+    const slotConflict = !p.now && p.time ? describeSlotConflict(p.time, p.id) : null;
+
     const timeInp = el('input', {
       type: 'time',
       value: timeVal,
@@ -1004,6 +1303,8 @@ export function renderFlowers({ navigate }) {
         p.time = e.target.value ? `${d}T${e.target.value}` : '';
         if (p.time && !p.done && !p.draft && !p.ref) p.status = 'queued';
         savePosts();
+        const clash = describeSlotConflict(p.time, p.id);
+        if (clash) toast(`Cảnh báo: ${clash.message}`, 'warn', 5500);
         emit('flower');
       },
     });
@@ -1020,6 +1321,8 @@ export function renderFlowers({ navigate }) {
           if (!p.done && !p.draft && !p.ref) p.status = 'queued';
         }
         savePosts();
+        const clash = describeSlotConflict(p.time, p.id);
+        if (clash) toast(`Cảnh báo: ${clash.message}`, 'warn', 5500);
         emit('flower');
       },
     });
@@ -1124,6 +1427,9 @@ export function renderFlowers({ navigate }) {
             p.sourceDate
               ? el('span', { className: 'mono', text: `· Gợi ý: ${fmtDMY(p.sourceDate)}`, style: 'font-size:12px;color:var(--ink-muted);' })
               : null,
+            slotConflict
+              ? el('span', { className: 'status-text bad', style: 'font-size:12px;', text: '· Trùng giờ' })
+              : null,
           ]),
           el('div', { className: 'row', style: 'gap:6px;' }, [
             el('button', { type: 'button', className: 'btn btn-sm', text: 'Xem trước', onClick: () => previewPostModal(p) }),
@@ -1227,6 +1533,13 @@ export function renderFlowers({ navigate }) {
               })
             : null,
         ]),
+        slotConflict
+          ? el('div', {
+              className: 'notice warn',
+              style: 'margin-top:10px;font-size:12.5px;',
+              text: slotConflict.message,
+            })
+          : null,
         p.msg
           ? el('div', {
               className: `notice ${p.msgTone === 'ok' ? 'ok' : p.msgTone === 'bad' ? 'bad' : 'info'}`,

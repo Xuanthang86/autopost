@@ -407,24 +407,154 @@ const SLOT_DEFAULT_HOURS = {
   evening: ['19:30', '20:00', '20:30'],
 };
 
+export const addDaysISO = (isoDate, deltaDays = 0) => {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? isoDate : fmtDate(new Date());
+  const [y, m, d] = base.split('-').map(Number);
+  return fmtDate(new Date(y, m - 1, d + Number(deltaDays || 0)));
+};
+
+export const normalizeSlotKey = (timeStr) => {
+  const m = String(timeStr || '').trim().match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  return m ? `${m[1]}T${m[2]}` : '';
+};
+
 /**
- * Computes golden-hour schedule timestamps for posts with either 1 or 2 posts per day.
- * When respectFileDates is true, posts with sourceDate keep their document date and pick
- * a golden hour matching their slot hint (morning/noon/afternoon/evening).
+ * Collects all occupied YYYY-MM-DDTHH:mm slots from existing non-canceled posts.
+ * Returns a Map<slotKey, Post[]>.
+ */
+export function collectOccupiedSlots(allPosts = [], { excludeIds = [] } = {}) {
+  const excluded = new Set(excludeIds instanceof Set ? excludeIds : excludeIds || []);
+  const map = new Map();
+  for (const p of allPosts || []) {
+    if (!p || p.status === 'canceled' || p.now) continue;
+    if (p.id && excluded.has(p.id)) continue;
+    const key = normalizeSlotKey(p.time);
+    if (!key) continue;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(p);
+  }
+  return map;
+}
+
+/**
+ * Finds exact duplicate scheduled date/time slots across all non-canceled posts.
+ */
+export function findScheduleConflicts(allPosts = []) {
+  const slotMap = collectOccupiedSlots(allPosts);
+  const duplicateSlots = [];
+  const conflictingPostIds = new Set();
+
+  for (const [slot, posts] of [...slotMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (posts.length >= 2) {
+      duplicateSlots.push({ slot, posts });
+      posts.forEach((p) => {
+        if (p.id) conflictingPostIds.add(p.id);
+      });
+    }
+  }
+
+  return {
+    slotMap,
+    duplicateSlots,
+    conflictingPostIds,
+    totalOccupiedSlots: slotMap.size,
+  };
+}
+
+/**
+ * Computes golden-hour schedule timestamps for posts with:
+ * - Consecutive days mode (1 or 2 posts/day, optional fixed customHours, optional maxDays window)
+ * - Custom discrete days mode (customSlots: [{ date: 'YYYY-MM-DD', hours: '08:00, 19:30' }])
+ * - Optional respectFileDates (keeps sourceDate and matches morning/noon/afternoon/evening)
+ * - Optional conflict avoidance against occupiedSlots (Map or Set of YYYY-MM-DDTHH:mm)
  */
 export function computeGoldenSchedule({
   posts = [],
   startDate = '',
   postsPerDay = 1,
+  maxDays = 0,
   respectFileDates = false,
+  customHours = [],
+  customSlots = null,
+  occupiedSlots = null,
+  avoidConflicts = false,
   minMs = Date.now() + 15 * 60_000,
 } = {}) {
   const perDay = Number(postsPerDay) === 2 ? 2 : 1;
+  const maxDaysNum = Math.max(0, Number.parseInt(maxDays, 10) || 0);
   const baseDateStr = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : fmtDate(new Date());
   const [y, m, d0] = baseDateStr.split('-').map(Number);
+
+  const taken = new Set();
+  if (avoidConflicts && occupiedSlots) {
+    if (occupiedSlots instanceof Map) {
+      for (const k of occupiedSlots.keys()) taken.add(normalizeSlotKey(k));
+    } else if (occupiedSlots instanceof Set || Array.isArray(occupiedSlots)) {
+      for (const k of occupiedSlots) {
+        const nk = normalizeSlotKey(k);
+        if (nk) taken.add(nk);
+      }
+    }
+  }
+
+  const fixedHours = Array.isArray(customHours)
+    ? [...new Set(customHours.filter((h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h)))].sort()
+    : [];
+
+  const candidateFallbackHours = () => {
+    const base = [...fixedHours, ...ALL_GOLDEN_SORTED, '08:30', '09:30', '10:00', '10:30', '11:00', '12:30', '14:00', '15:00', '16:00', '16:30', '18:00', '18:30', '19:00', '20:30', '21:30'];
+    return [...new Set(base)];
+  };
+  const fallbackHours = candidateFallbackHours();
+
+  const isSlotValid = (iso, hour) => {
+    const key = `${iso}T${hour}`;
+    const dt = parseLocalDateTime(key);
+    if (!dt || dt <= minMs) return false;
+    if (avoidConflicts && taken.has(key)) return false;
+    return true;
+  };
+
+  // Mode 1: Explicit custom discrete days/hours
+  if (Array.isArray(customSlots)) {
+    const expanded = [];
+    const sorted = [...customSlots]
+      .filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    for (const entry of sorted) {
+      const hs = Array.isArray(entry.hours) ? entry.hours : parseHours(entry.hours, true);
+      for (const h of hs) {
+        const key = `${entry.date}T${h}`;
+        const dt = parseLocalDateTime(key);
+        if (!dt || dt <= minMs) continue;
+        if (avoidConflicts && taken.has(key)) continue;
+        expanded.push({ date: entry.date, hour: h, time: key });
+      }
+    }
+
+    const out = [];
+    let cursor = 0;
+    for (let i = 0; i < posts.length; i++) {
+      let chosen = null;
+      while (cursor < expanded.length) {
+        const cand = expanded[cursor++];
+        if (!avoidConflicts || !taken.has(cand.time)) {
+          chosen = { time: cand.time, date: cand.date, hour: cand.hour, usedFileDate: false, skippedConflict: false };
+          taken.add(cand.time);
+          break;
+        }
+      }
+      out.push(chosen || { time: '', date: '', hour: '', usedFileDate: false, skippedConflict: false });
+    }
+    return out;
+  }
+
+  // Mode 2: Consecutive days (with optional respectFileDates, maxDays, customHours, avoidConflicts)
   const results = [];
   let dayOffset = 0;
-  let seqIdx = 0;
+  let daySlotIdx = 0;
+  let seqDayIdx = 0;
   const slotCounter = {};
 
   for (let i = 0; i < posts.length; i++) {
@@ -441,52 +571,91 @@ export function computeGoldenSchedule({
       const usedCount = slotCounter[usedKey] || 0;
       slotCounter[usedKey] = usedCount + 1;
       const choices = SLOT_DEFAULT_HOURS[slotKey];
-      const hour = choices[usedCount % choices.length];
-      results.push({ time: `${p.sourceDate}T${hour}`, date: p.sourceDate, hour, usedFileDate: true });
-      continue;
+      let chosenHour = '';
+      let skippedConflict = false;
+
+      // Try preferred slot choices first, then fallback hours on the same file date
+      for (let off = 0; off < choices.length; off++) {
+        const cand = choices[(usedCount + off) % choices.length];
+        const key = `${p.sourceDate}T${cand}`;
+        if (!avoidConflicts || !taken.has(key)) {
+          chosenHour = cand;
+          if (off > 0) skippedConflict = true;
+          break;
+        }
+      }
+      if (!chosenHour) {
+        const alt = fallbackHours.find((h) => !taken.has(`${p.sourceDate}T${h}`));
+        if (alt) {
+          chosenHour = alt;
+          skippedConflict = true;
+        }
+      }
+      if (chosenHour) {
+        const timeKey = `${p.sourceDate}T${chosenHour}`;
+        taken.add(timeKey);
+        results.push({ time: timeKey, date: p.sourceDate, hour: chosenHour, usedFileDate: true, skippedConflict });
+        continue;
+      }
+      // If entire file date is completely full, fall through to consecutive free slot finder
     }
 
     let assigned = null;
     let guard = 0;
-    while (!assigned && guard++ < 1000) {
+    while (!assigned && guard++ < 1500) {
+      if (maxDaysNum > 0 && dayOffset >= maxDaysNum) break;
       const day = new Date(y, m - 1, d0 + dayOffset);
       const iso = fmtDate(day);
-      if (perDay === 1) {
-        const preferred = AUTO_GOLDEN[seqIdx % AUTO_GOLDEN.length];
-        let hour = parseLocalDateTime(`${iso}T${preferred}`) > minMs ? preferred : '';
-        if (!hour) hour = ALL_GOLDEN_SORTED.find((h) => parseLocalDateTime(`${iso}T${h}`) > minMs) || '';
-        if (hour) {
-          assigned = { time: `${iso}T${hour}`, date: iso, hour, usedFileDate: false };
-          seqIdx++;
+
+      const dayHours =
+        fixedHours.length >= perDay
+          ? fixedHours.slice(0, perDay)
+          : perDay === 1
+            ? [AUTO_GOLDEN[seqDayIdx % AUTO_GOLDEN.length]]
+            : GOLDEN_SLOTS_2[seqDayIdx % GOLDEN_SLOTS_2.length];
+
+      let hadConflict = false;
+      while (daySlotIdx < dayHours.length) {
+        const preferred = dayHours[daySlotIdx];
+        const key = `${iso}T${preferred}`;
+        daySlotIdx++;
+
+        if (isSlotValid(iso, preferred)) {
+          taken.add(key);
+          assigned = { time: key, date: iso, hour: preferred, usedFileDate: false, skippedConflict: hadConflict };
+          break;
         }
-        dayOffset++;
-      } else {
-        const pair = GOLDEN_SLOTS_2[Math.floor(seqIdx / 2) % GOLDEN_SLOTS_2.length];
-        const hour = pair[seqIdx % 2];
-        const dt = parseLocalDateTime(`${iso}T${hour}`);
-        if (dt && dt > minMs) {
-          assigned = { time: `${iso}T${hour}`, date: iso, hour, usedFileDate: false };
-          seqIdx++;
-          if (seqIdx % 2 === 0) dayOffset++;
-        } else {
-          // Try the other slot of the pair or advance to the next day
-          if (seqIdx % 2 === 0) {
-            const altDt = parseLocalDateTime(`${iso}T${pair[1]}`);
-            if (altDt && altDt > minMs) {
-              assigned = { time: `${iso}T${pair[1]}`, date: iso, hour: pair[1], usedFileDate: false };
-              seqIdx += 2;
-              dayOffset++;
-            } else {
-              dayOffset++;
-            }
-          } else {
-            seqIdx++;
-            dayOffset++;
+        // Only treat as conflict-skip if time itself is in the future but already taken
+        const dt = parseLocalDateTime(key);
+        if (dt && dt > minMs && avoidConflicts && taken.has(key)) {
+          hadConflict = true;
+          // Try a nearby free golden hour on the same day before abandoning the slot
+          const alt = fallbackHours.find((h) => {
+            const altKey = `${iso}T${h}`;
+            const altDt = parseLocalDateTime(altKey);
+            return altDt && altDt > minMs && !taken.has(altKey);
+          });
+          if (alt) {
+            const altKey = `${iso}T${alt}`;
+            taken.add(altKey);
+            assigned = { time: altKey, date: iso, hour: alt, usedFileDate: false, skippedConflict: true };
+            break;
           }
         }
       }
+
+      if (!assigned) {
+        dayOffset++;
+        seqDayIdx++;
+        daySlotIdx = 0;
+      } else if (daySlotIdx >= dayHours.length) {
+        dayOffset++;
+        seqDayIdx++;
+        daySlotIdx = 0;
+      }
     }
-    results.push(assigned || { time: '', date: '', hour: '', usedFileDate: false });
+
+    results.push(assigned || { time: '', date: '', hour: '', usedFileDate: false, skippedConflict: false });
   }
   return results;
 }

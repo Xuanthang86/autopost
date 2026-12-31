@@ -277,3 +277,83 @@ test('computeGoldenSchedule handles 1/day, 2/day, and respectFileDates', () => {
   assert.ok(fromFile[0].hour < '12:00');
   assert.ok(fromFile[1].hour >= '19:00');
 });
+
+import {
+  collectOccupiedSlots,
+  findScheduleConflicts,
+  addDaysISO,
+} from '../../frontend/js/utils.js';
+
+test('computeGoldenSchedule schedules 60 posts across 30 consecutive days (2/day) without duplicates', () => {
+  const posts = Array.from({ length: 60 }, (_, i) => ({ id: `p_${i}` }));
+  const minMs = new Date(2026, 11, 1, 0, 0, 0).getTime();
+  const plan = computeGoldenSchedule({
+    posts,
+    startDate: '2027-01-01',
+    postsPerDay: 2,
+    maxDays: 30,
+    avoidConflicts: true,
+    minMs,
+  });
+
+  assert.equal(plan.length, 60);
+  const times = plan.map((x) => x.time);
+  assert.ok(times.every(Boolean));
+  assert.equal(new Set(times).size, 60);
+  assert.equal(plan[0].date, '2027-01-01');
+  assert.equal(plan[1].date, '2027-01-01');
+  assert.equal(plan[58].date, '2027-01-30');
+  assert.equal(plan[59].date, '2027-01-30');
+  assert.equal(addDaysISO('2027-01-01', 29), '2027-01-30');
+});
+
+test('collectOccupiedSlots and findScheduleConflicts detect duplicates and avoidConflicts skips them', () => {
+  const existing = [
+    { id: 'a', time: '2027-01-10T08:00', category: 'Hoa bó', status: 'queued' },
+    { id: 'b', time: '2027-01-10T08:00', category: 'Hoa giỏ', status: 'draft' },
+    { id: 'c', time: '2027-01-10T19:30', category: 'Hoa cưới', status: 'queued' },
+    { id: 'd', time: '2027-01-10T08:00', category: 'Hoa bó', status: 'canceled' },
+  ];
+
+  const conflicts = findScheduleConflicts(existing);
+  assert.equal(conflicts.totalOccupiedSlots, 2);
+  assert.equal(conflicts.duplicateSlots.length, 1);
+  assert.equal(conflicts.duplicateSlots[0].slot, '2027-01-10T08:00');
+  assert.equal(conflicts.duplicateSlots[0].posts.length, 2);
+  assert.ok(conflicts.conflictingPostIds.has('a'));
+  assert.ok(conflicts.conflictingPostIds.has('b'));
+  assert.ok(!conflicts.conflictingPostIds.has('d'));
+
+  const occupied = collectOccupiedSlots(existing);
+  const minMs = new Date(2026, 11, 1, 0, 0, 0).getTime();
+  const plan = computeGoldenSchedule({
+    posts: [{ id: 'new_1' }, { id: 'new_2' }],
+    startDate: '2027-01-10',
+    postsPerDay: 2,
+    occupiedSlots: occupied,
+    avoidConflicts: true,
+    minMs,
+  });
+  assert.notEqual(plan[0].time, '2027-01-10T08:00');
+  assert.notEqual(plan[0].time, '2027-01-10T19:30');
+  assert.notEqual(plan[1].time, '2027-01-10T08:00');
+  assert.notEqual(plan[1].time, '2027-01-10T19:30');
+  assert.notEqual(plan[0].time, plan[1].time);
+  assert.equal(plan[0].skippedConflict, true);
+
+  // Custom discrete multi-date slots for 1 flower category
+  const customPlan = computeGoldenSchedule({
+    posts: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }],
+    customSlots: [
+      { date: '2027-01-10', hours: '08:00, 19:30, 21:00' },
+      { date: '2027-01-12', hours: '09:00, 20:00' },
+    ],
+    occupiedSlots: occupied,
+    avoidConflicts: true,
+    minMs,
+  });
+  assert.deepEqual(
+    customPlan.map((x) => x.time),
+    ['2027-01-10T21:00', '2027-01-12T09:00', '2027-01-12T20:00']
+  );
+});

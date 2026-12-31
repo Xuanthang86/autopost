@@ -3,7 +3,11 @@ import {
   el,
   HOUR_PRESETS,
   computeGoldenSchedule,
+  collectOccupiedSlots,
+  findScheduleConflicts,
   fmtDate,
+  fmtDMY,
+  addDaysISO,
   fmtDayVN,
   fmtDateTimeVN,
   parseHours,
@@ -12,6 +16,7 @@ import {
   icon,
 } from '../utils.js';
 import { pageHeader, createDateField, emptyState, toast, confirmDialog } from '../components/ui.js';
+import { openOccupiedScheduleModal, resolveScheduleConflicts } from '../components/scheduleConflictModal.js';
 import { openSendConfirmation, isPostEligibleToSend } from '../services/publishRunner.js';
 
 function applyConsecutiveSchedule(postsPerDay = 1) {
@@ -22,18 +27,31 @@ function applyConsecutiveSchedule(postsPerDay = 1) {
     return 0;
   }
   const perDay = Number(postsPerDay) === 2 ? 2 : 1;
-  const plan = computeGoldenSchedule({ posts: todo, startDate: startVal, postsPerDay: perDay });
+  const maxDays = Math.max(0, Number.parseInt(state.flower.scheduleDays, 10) || 0);
+  const avoidConflicts = state.flower.avoidConflicts !== false;
+  const excludeIds = new Set(todo.map((p) => p.id));
+  const occupied = avoidConflicts ? collectOccupiedSlots(state.posts, { excludeIds }) : null;
+  const plan = computeGoldenSchedule({
+    posts: todo,
+    startDate: startVal,
+    postsPerDay: perDay,
+    maxDays,
+    occupiedSlots: occupied,
+    avoidConflicts,
+  });
   let k = 0;
+  let skipped = 0;
   todo.forEach((p, idx) => {
     const slot = plan[idx];
     if (!slot || !slot.time) return;
     p.time = slot.time;
+    if (slot.skippedConflict) skipped++;
     if (!p.draft) p.status = 'queued';
     k++;
   });
   savePosts();
-  logActivity('schedule', `Đã xếp lịch giờ vàng (${perDay} bài/ngày) cho ${k} bài viết`, `Bắt đầu từ ${startVal}`, 'ok');
-  toast(`Đã xếp ${k} bài (${perDay} bài/ngày, tự chọn giờ vàng).`, 'ok');
+  logActivity('schedule', `Đã xếp lịch giờ vàng (${perDay} bài/ngày) cho ${k} bài viết`, `Bắt đầu từ ${fmtDMY(startVal)}${maxDays ? ` · ${maxDays} ngày` : ''}${skipped ? ` · né ${skipped} trùng` : ''}`, 'ok');
+  toast(`Đã xếp ${k}/${todo.length} bài (${perDay} bài/ngày, tự chọn giờ vàng)${skipped ? ` · né ${skipped} giờ trùng` : ''}.`, k < todo.length ? 'warn' : 'ok');
   emit('posts');
   return k;
 }
@@ -52,17 +70,28 @@ function applyIntervalSchedule() {
   }
   const gap = Math.max(1, Number.parseInt(state.settings.gapDays, 10) || 1);
   const minMs = Date.now() + 15 * 60_000;
+  const avoidConflicts = state.flower.avoidConflicts !== false;
+  const taken = avoidConflicts
+    ? new Set(collectOccupiedSlots(state.posts, { excludeIds: new Set(todo.map((p) => p.id)) }).keys())
+    : new Set();
   const [y, m, d0] = startVal.split('-').map(Number);
   const day = new Date(y, m - 1, d0);
   let k = 0;
+  let skipped = 0;
   let guard = 0;
 
   while (k < todo.length && guard++ < 1000) {
     const iso = fmtDate(day);
     for (const h of hours) {
-      const dt = parseLocalDateTime(`${iso}T${h}`);
+      const key = `${iso}T${h}`;
+      const dt = parseLocalDateTime(key);
       if (dt && dt > minMs && k < todo.length) {
-        todo[k].time = `${iso}T${h}`;
+        if (avoidConflicts && taken.has(key)) {
+          skipped++;
+          continue;
+        }
+        todo[k].time = key;
+        taken.add(key);
         if (!todo[k].draft) todo[k].status = 'queued';
         k++;
       }
@@ -70,8 +99,8 @@ function applyIntervalSchedule() {
     day.setDate(day.getDate() + gap);
   }
   savePosts();
-  logActivity('schedule', `Đã xếp lịch định kỳ cho ${k} bài viết`, `Cách nhau ${gap} ngày · ${hours.join(', ')}`, 'ok');
-  toast(`Đã xếp ${k} bài theo khung giờ ${hours.join(', ')}.`, 'ok');
+  logActivity('schedule', `Đã xếp lịch định kỳ cho ${k} bài viết`, `Cách nhau ${gap} ngày · ${hours.join(', ')}${skipped ? ` · né ${skipped} trùng` : ''}`, 'ok');
+  toast(`Đã xếp ${k} bài theo khung giờ ${hours.join(', ')}${skipped ? ` (đã né ${skipped} giờ trùng)` : ''}.`, 'ok');
   emit('posts');
 }
 
@@ -85,27 +114,29 @@ function applyCustomDaysSchedule() {
     toast('Chưa có bài viết nào cần xếp lịch.', 'warn');
     return;
   }
-  const minMs = Date.now() + 15 * 60_000;
+  const avoidConflicts = state.flower.avoidConflicts !== false;
+  const occupied = avoidConflicts ? collectOccupiedSlots(state.posts, { excludeIds: new Set(todo.map((p) => p.id)) }) : null;
+  const plan = computeGoldenSchedule({
+    posts: todo,
+    customSlots: state.customDays,
+    occupiedSlots: occupied,
+    avoidConflicts,
+  });
   let k = 0;
-  const sortedDays = [...state.customDays].sort((a, b) => a.date.localeCompare(b.date));
-  for (const item of sortedDays) {
-    const hs = parseHours(item.hours, true);
-    for (const h of hs) {
-      const dt = parseLocalDateTime(`${item.date}T${h}`);
-      if (dt && dt > minMs && k < todo.length) {
-        todo[k].time = `${item.date}T${h}`;
-        if (!todo[k].draft) todo[k].status = 'queued';
-        k++;
-      }
-    }
-  }
+  todo.forEach((p, idx) => {
+    const slot = plan[idx];
+    if (!slot || !slot.time) return;
+    p.time = slot.time;
+    if (!p.draft) p.status = 'queued';
+    k++;
+  });
   savePosts();
-  logActivity('schedule', `Đã xếp lịch ngày rời cho ${k} bài viết`, `${sortedDays.length} ngày đã chọn`, 'ok');
+  logActivity('schedule', `Đã xếp lịch ngày rời cho ${k} bài viết`, `${state.customDays.length} ngày đã chọn`, 'ok');
   toast(
     k < todo.length
       ? `Đã xếp ${k}/${todo.length} bài. Thêm ngày hoặc giờ để xếp nốt phần còn lại.`
       : `Đã xếp đủ ${k} bài vào các ngày rời.`,
-    'ok'
+    k < todo.length ? 'warn' : 'ok'
   );
   emit('posts');
 }
@@ -185,11 +216,27 @@ export function renderCalendar({ navigate }) {
                 value: String(state.flower.postsPerDay || 1),
                 onChange: (e) => {
                   state.flower.postsPerDay = Number(e.target.value) === 2 ? 2 : 1;
+                  emit('calendar');
                 },
               }, [
                 el('option', { value: '1', selected: Number(state.flower.postsPerDay) !== 2, text: '1 bài / ngày (tự chọn giờ vàng)' }),
                 el('option', { value: '2', selected: Number(state.flower.postsPerDay) === 2, text: '2 bài / ngày (sáng & tối giờ vàng)' }),
               ]),
+            ])
+          : null,
+        state.settings.consecutive
+          ? el('label', { className: 'field' }, [
+              el('span', { className: 'field-label', text: 'Số ngày liên tiếp (0 = tự đủ)' }),
+              el('input', {
+                type: 'number',
+                min: 0,
+                max: 365,
+                value: Math.max(0, Number.parseInt(state.flower.scheduleDays, 10) || 0),
+                onChange: (e) => {
+                  state.flower.scheduleDays = Math.max(0, Math.min(365, Number.parseInt(e.target.value, 10) || 0));
+                  emit('calendar');
+                },
+              }),
             ])
           : null,
         !state.settings.consecutive
@@ -229,14 +276,61 @@ export function renderCalendar({ navigate }) {
             ])
           : null,
       ]),
-      el('div', { className: 'row' }, [
-        el('button', {
-          type: 'button',
-          className: 'btn btn-primary',
-          text: state.settings.consecutive ? 'Xếp lịch ngày liền kề' : 'Xếp lịch theo khung giờ',
-          onClick: () => (state.settings.consecutive ? applyConsecutiveSchedule(state.flower.postsPerDay) : applyIntervalSchedule()),
+      el('label', { className: 'chk', style: 'margin-bottom:10px;' }, [
+        el('input', {
+          type: 'checkbox',
+          checked: state.flower.avoidConflicts !== false,
+          onChange: (e) => {
+            state.flower.avoidConflicts = e.target.checked;
+            emit('calendar');
+          },
         }),
+        'Tránh trùng ngày/giờ với các bài đã có (mọi danh mục & bản nháp)',
       ]),
+      (() => {
+        const conf = findScheduleConflicts(state.posts);
+        const daysNum = Math.max(0, Number.parseInt(state.flower.scheduleDays, 10) || 0);
+        const perDayNum = Number(state.flower.postsPerDay) === 2 ? 2 : 1;
+        const endIso = daysNum > 0 ? addDaysISO(state.settings.startDate || fmtDate(new Date()), daysNum - 1) : '';
+        return el('div', { className: 'stack', style: 'gap:10px;' }, [
+          state.settings.consecutive && daysNum > 0
+            ? el('div', {
+                className: `notice ${conf.duplicateSlots.length ? 'warn' : 'info'}`,
+                style: 'font-size:13px;',
+                text: `Khoảng xếp lịch: ${fmtDMY(state.settings.startDate)} → ${fmtDMY(endIso)} (${daysNum} ngày × ${perDayNum} bài/ngày = ${daysNum * perDayNum} khung giờ).${conf.duplicateSlots.length ? ` Hiện có ${conf.duplicateSlots.length} khung giờ đang bị trùng.` : ''}`,
+              })
+            : conf.duplicateSlots.length
+              ? el('div', {
+                  className: 'notice warn',
+                  style: 'font-size:13px;',
+                  text: `Phát hiện ${conf.duplicateSlots.length} khung giờ đang bị trùng lặp giữa các bài viết.`,
+                })
+              : null,
+          el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              text: state.settings.consecutive
+                ? `Xếp lịch ${daysNum > 0 ? `${daysNum} ngày ` : ''}liền kề (${perDayNum} bài/ngày)`
+                : 'Xếp lịch theo khung giờ',
+              onClick: () => (state.settings.consecutive ? applyConsecutiveSchedule(state.flower.postsPerDay) : applyIntervalSchedule()),
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              onClick: () => openOccupiedScheduleModal({ postsPerDay: perDayNum, emitReason: 'calendar' }),
+            }, [icon('calendar', 14), `Kiểm tra lịch đã có (${conf.totalOccupiedSlots})`]),
+            conf.duplicateSlots.length
+              ? el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm',
+                  text: `Tự động gỡ ${conf.duplicateSlots.length} giờ trùng`,
+                  onClick: () => resolveScheduleConflicts({ postsPerDay: perDayNum, emitReason: 'calendar' }),
+                })
+              : null,
+          ]),
+        ]);
+      })(),
       el('hr', { className: 'divider' }),
       el('div', { className: 'row-between', style: 'margin-bottom:8px;' }, [
         el('strong', { text: 'Xếp lịch theo các ngày rời & giờ riêng từng ngày', style: 'font-size:13.5px;' }),
