@@ -186,7 +186,7 @@ export function renderComposer({ navigate }) {
         el('p', {
           className: 'field-help',
           style: 'margin-bottom:10px;',
-          text: 'Bạn có thể chọn 1 hoặc nhiều danh mục (ví dụ: Hoa bó + Giỏ trái cây) để hệ thống lấy ảnh cân bằng từ tất cả các danh mục đã chọn.',
+          text: 'Bạn có thể chọn 1 hoặc nhiều danh mục (ví dụ: Hoa sinh nhật + Giỏ quà trái cây) để hệ thống lấy ảnh cân bằng từ tất cả các danh mục đã chọn.',
         }),
         list,
       ],
@@ -765,7 +765,7 @@ export function renderComposer({ navigate }) {
                   type: 'button',
                   className: 'btn btn-sm',
                   text: catLabel ? `Danh mục: ${catLabel}` : 'Chọn danh mục',
-                  title: 'Chọn 1 hoặc nhiều danh mục (ví dụ: Hoa bó + Giỏ trái cây)',
+                  title: 'Chọn 1 hoặc nhiều danh mục (ví dụ: Hoa sinh nhật + Giỏ quà trái cây)',
                   onClick: () => openMultiCategoryModal(p, displayNum),
                 })
               : null,

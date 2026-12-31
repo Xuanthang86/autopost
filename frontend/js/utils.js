@@ -45,16 +45,28 @@ export const OCCASION_GROUPS = [
 ];
 
 export const DEFAULT_FLOWER_CATEGORIES = [
+  'Hoa cưới & tình yêu',
+  'Hoa sinh nhật',
+  'Hoa khai trương',
+  'Hoa tốt nghiệp',
+  'Hoa Tulip',
+  'Hoa Lan',
+  'Giỏ quà trái cây',
+  'Hoa viếng',
+];
+
+export const LEGACY_FLOWER_CATEGORY_MAP = {
+  'Hoa cưới': 'Hoa cưới & tình yêu',
+  'Hoa lan hồ điệp': 'Hoa Lan',
+  'Giỏ trái cây': 'Giỏ quà trái cây',
+  'Hoa chia buồn': 'Hoa viếng',
+};
+
+export const LEGACY_REMOVED_FLOWER_CATEGORIES = new Set([
   'Hoa bó',
   'Hoa giỏ',
-  'Giỏ trái cây',
-  'Hoa khai trương',
-  'Hoa sinh nhật',
-  'Hoa lan hồ điệp',
-  'Hoa cưới',
-  'Hoa chia buồn',
   'Hoa lễ & sự kiện',
-];
+]);
 
 export const AI_LABELS = {
   gemini: 'Google Gemini',
@@ -287,25 +299,34 @@ function stripDiacritics(str) {
     .toLowerCase();
 }
 
+const FRUIT_CATEGORY_NAME = 'Giỏ quà trái cây';
+
 const CATEGORY_RULES = [
   {
-    name: 'Giỏ trái cây',
+    name: 'Hoa cưới & tình yêu',
     strong: [
-      'gio trai cay',
-      'gio qua trai cay',
-      'gio hoa qua',
-      'trai cay nhap khau',
-      'combo trai cay',
-      'qua tang trai cay',
-      'set trai cay',
-      'trai cay tuoi',
+      'hoa cuoi',
+      'bo hoa cuoi',
+      'hoa cam tay co dau',
+      'cong hoa cuoi',
+      'xe hoa',
+      'dam cuoi',
+      'le cuoi',
+      'hoa tinh yeu',
+      'valentine',
+      '14/2',
+      'cau hon',
+      'ky niem ngay cuoi',
+      'nguoi yeu',
+      'tinh yeu',
+      'lang man',
     ],
-    weak: ['trai cay', 'hoa qua', 'gio qua'],
+    weak: ['co dau', 'tiec cuoi', 'ky niem', 'hen ho', 'hoa hong do', 'yeu thuong'],
   },
   {
-    name: 'Hoa lan hồ điệp',
-    strong: ['lan ho diep', 'chau lan ho diep', 'hoa lan'],
-    weak: ['ho diep', 'chau lan'],
+    name: 'Hoa sinh nhật',
+    strong: ['hoa sinh nhat', 'qua sinh nhat', 'chuc mung sinh nhat', 'happy birthday', 'sinh nhat'],
+    weak: ['mung tuoi', 'tuoi moi'],
   },
   {
     name: 'Hoa khai trương',
@@ -316,62 +337,56 @@ const CATEGORY_RULES = [
       'chuc mung khai truong',
       'khai truong',
     ],
-    weak: ['khanh thanh', 'dong tho', 'hong phat', 'tan gia', 'ke hoa'],
+    weak: ['khanh thanh', 'dong tho', 'hong phat', 'tan gia', 'ke hoa', 'doi tac', 'khai xuan'],
   },
   {
-    name: 'Hoa sinh nhật',
-    strong: ['hoa sinh nhat', 'qua sinh nhat', 'chuc mung sinh nhat', 'happy birthday', 'sinh nhat'],
-    weak: ['mung tuoi'],
+    name: 'Hoa tốt nghiệp',
+    strong: ['hoa tot nghiep', 'le tot nghiep', 'chuc mung tot nghiep', 'tot nghiep', 'cu nhan'],
+    weak: ['ra truong', 'hoa huong duong', 'hoc sinh', 'sinh vien'],
   },
   {
-    name: 'Hoa cưới',
-    strong: ['hoa cuoi', 'bo hoa cuoi', 'hoa cam tay co dau', 'cong hoa cuoi', 'xe hoa', 'dam cuoi', 'le cuoi'],
-    weak: ['co dau', 'tiec cuoi'],
-  },
-  {
-    name: 'Hoa chia buồn',
-    strong: ['hoa chia buon', 'vong hoa chia buon', 'hoa vieng', 'vong hoa vieng', 'tang le', 'phung dieu', 'thanh kinh phan uu'],
-    weak: ['chia buon', 'dam tang', 'tien biet', 'vieng'],
-  },
-  {
-    name: 'Hoa lễ & sự kiện',
-    strong: [
-      'hoa le',
-      'hoa su kien',
-      'quoc te phu nu',
-      'phu nu viet nam',
-      'nha giao viet nam',
-      'ngay nha giao',
-      'valentine',
-      '8/3',
-      '20/10',
-      '20/11',
-      '14/2',
-      'vu lan',
-      'giang sinh',
-      'tet nguyen dan',
-      'tet duong lich',
-      'chuc mung nam moi',
-      'dau nam moi',
-      'khai xuan',
-    ],
-    weak: ['su kien', 'hoi nghi', 'hoi thao', 'ngay le', 'dip le', 'tri an', 'noel', 'trung thu'],
-  },
-  {
-    name: 'Hoa giỏ',
-    strong: ['hoa gio', 'gio hoa', 'lang hoa', 'hop hoa'],
+    name: 'Hoa Tulip',
+    strong: ['hoa tulip', 'bo hoa tulip', 'tulip'],
     weak: [],
   },
   {
-    name: 'Hoa bó',
-    strong: ['hoa bo', 'bo hoa', 'bo hong', 'bo hoa tuoi'],
-    weak: ['hoa tuoi tong hop', 'hoa tuoi', 'thiet ke hoa', 'cam hoa', 't flora', 'hoa dep', 'tang hoa'],
+    name: 'Hoa Lan',
+    strong: ['hoa lan', 'lan ho diep', 'chau lan ho diep', 'chau lan', 'lan ho diep trang', 'lan vang'],
+    weak: ['ho diep'],
+  },
+  {
+    name: 'Giỏ quà trái cây',
+    strong: [
+      'gio qua trai cay',
+      'gio trai cay',
+      'gio hoa qua',
+      'trai cay nhap khau',
+      'combo trai cay',
+      'qua tang trai cay',
+      'set trai cay',
+      'trai cay tuoi',
+    ],
+    weak: ['trai cay', 'hoa qua', 'gio qua'],
+  },
+  {
+    name: 'Hoa viếng',
+    strong: [
+      'hoa vieng',
+      'vong hoa vieng',
+      'hoa chia buon',
+      'vong hoa chia buon',
+      'tang le',
+      'phung dieu',
+      'thanh kinh phan uu',
+      'dam tang',
+      'chia buon',
+    ],
+    weak: ['tien biet', 'vieng'],
   },
 ];
 
 function matchTerm(haystack, term) {
   if (!term) return false;
-  // Use simple word-boundary check for short terms to avoid false substring hits (e.g. "le" in "le..." or "8/3")
   if (term.includes('/')) {
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?:^|[^\\d])${escaped}(?:$|[^\\d])`).test(haystack);
@@ -382,8 +397,8 @@ function matchTerm(haystack, term) {
 
 /**
  * Automatically inspects a post's content (and optional productHint line) and maps it
- * to 1 or more matching categories (supports multi-category posts such as both flower
- * AND "Giỏ trái cây").
+ * to 1 or more matching categories from the unified 8-category list (supports multi-category
+ * posts such as both a floral category AND "Giỏ quà trái cây").
  */
 export function classifyPostCategories({
   text = '',
@@ -392,21 +407,13 @@ export function classifyPostCategories({
   maxCategories = 3,
 } = {}) {
   const pool = [...new Set((availableCategories || []).map((c) => String(c || '').trim()).filter(Boolean))];
-  const searchList = pool.includes('Giỏ trái cây') ? pool : [...pool, 'Giỏ trái cây'];
+  const searchList = pool.includes(FRUIT_CATEGORY_NAME) ? pool : [...pool, FRUIT_CATEGORY_NAME];
 
   const hintNorm = stripDiacritics(productHint);
   const bodyNorm = stripDiacritics(text);
-  // Mask out fruit-basket phrases before testing generic basket words like "gio"
-  const maskFruit = (s) =>
-    s
-      .replace(/gio\s+(?:qua\s+)?trai\s+cay/g, ' __fruit_basket__ ')
-      .replace(/gio\s+hoa\s+qua/g, ' __fruit_basket__ ');
-  const bodyForFlowerBasket = maskFruit(bodyNorm);
-  const hintForFlowerBasket = maskFruit(hintNorm);
 
-  // Detect explicit fruit-basket intent so we never confuse it with "Hoa giỏ"
   const hasFruitPhrase =
-    /trai cay|hoa qua|__fruit_basket__/.test(hintNorm) ||
+    /trai cay|hoa qua|gio\s+(?:qua\s+)?trai\s+cay/.test(hintNorm) ||
     /gio\s+(?:qua\s+)?trai\s+cay|gio\s+hoa\s+qua|trai\s+cay\s+nhap\s+khau|combo\s+trai\s+cay|qua\s+tang\s+trai\s+cay|trai\s+cay\s+tuoi/.test(bodyNorm) ||
     /\btrai cay\b/.test(bodyNorm);
 
@@ -416,12 +423,9 @@ export function classifyPostCategories({
     scores.set(catName, (scores.get(catName) || 0) + pts);
   };
 
-  // Match canonical rules against categories present in searchList
   const findCanonicalName = (ruleName) => {
     const targetNorm = stripDiacritics(ruleName);
-    const exact = searchList.find((c) => stripDiacritics(c) === targetNorm);
-    if (exact) return exact;
-    return null;
+    return searchList.find((c) => stripDiacritics(c) === targetNorm) || null;
   };
 
   const ruleNamesNorm = new Set(CATEGORY_RULES.map((r) => stripDiacritics(r.name)));
@@ -429,22 +433,18 @@ export function classifyPostCategories({
   for (const rule of CATEGORY_RULES) {
     const matchedCat = findCanonicalName(rule.name);
     if (!matchedCat) continue;
-    const isFlowerBasket = rule.name === 'Hoa giỏ';
-    const h = isFlowerBasket ? hintForFlowerBasket : hintNorm;
-    const b = isFlowerBasket ? bodyForFlowerBasket : bodyNorm;
 
     let hintPts = 0;
     let bodyPts = 0;
     for (const term of rule.strong) {
-      if (matchTerm(h, term)) hintPts = Math.max(hintPts, 10);
-      if (matchTerm(b, term)) bodyPts = Math.max(bodyPts, rule.name === 'Hoa bó' && term === 'hoa tuoi' ? 2 : 5);
+      if (matchTerm(hintNorm, term)) hintPts = Math.max(hintPts, 10);
+      if (matchTerm(bodyNorm, term)) bodyPts = Math.max(bodyPts, 5);
     }
     for (const term of rule.weak) {
-      if (matchTerm(h, term)) hintPts = Math.max(hintPts, rule.name === 'Hoa bó' ? 4 : 6);
-      if (matchTerm(b, term)) bodyPts = Math.max(bodyPts, rule.name === 'Hoa bó' ? 1 : 3);
+      if (matchTerm(hintNorm, term)) hintPts = Math.max(hintPts, 6);
+      if (matchTerm(bodyNorm, term)) bodyPts = Math.max(bodyPts, 3);
     }
-    // Note: "ket hop ca hai" or "hoa tuoi, gio qua trai cay" strongly implies multi-category
-    if (rule.name === 'Giỏ trái cây' && hasFruitPhrase && !hintPts && !bodyPts) {
+    if (rule.name === FRUIT_CATEGORY_NAME && hasFruitPhrase && !hintPts && !bodyPts) {
       bodyPts = 5;
     }
     addScore(matchedCat, hintPts + bodyPts);
@@ -458,7 +458,6 @@ export function classifyPostCategories({
     if (matchTerm(hintNorm, normCat)) addScore(cat, 11);
     else if (matchTerm(bodyNorm, normCat)) addScore(cat, 6);
     else {
-      // Token fallback for custom names like "Hoa hồng sáp" (ignore leading "hoa ")
       const core = normCat.replace(/^hoa\s+/, '').trim();
       if (core.length >= 4) {
         if (matchTerm(hintNorm, core)) addScore(cat, 8);
@@ -467,67 +466,61 @@ export function classifyPostCategories({
     }
   }
 
-  // Handle combined posts like "Sản phẩm: Hoa tươi tổng hợp | ..." mentioning "giỏ quà trái cây"
-  const mentionsGenericFlower =
-    /\bhoa\s+tuoi\b|\bbo\s+hoa\b|\bgio\s+hoa\b|\bthiet\s+ke\s+hoa\b|\bhoa\s+dep\b|\bhoa\b/.test(
-      `${hintForFlowerBasket} ${bodyForFlowerBasket}`
-    );
-
-  // Build ranked list
   const ranked = [...scores.entries()]
     .filter(([, pts]) => pts > 0)
     .sort((a, b) => b[1] - a[1]);
 
   if (!ranked.length) {
-    if (hasFruitPhrase) return ['Giỏ trái cây'];
-    if (mentionsGenericFlower) {
-      const hoaBo = findCanonicalName('Hoa bó');
-      return hoaBo ? [hoaBo] : pool.slice(0, 1);
+    if (hasFruitPhrase) return [FRUIT_CATEGORY_NAME];
+    // Generic floral fallback: pick "Hoa sinh nhật" only if clearly a gift, else "Hoa cưới & tình yêu" if romantic, otherwise empty
+    if (/\bhoa\s+tuoi\b|\bbo\s+hoa\b|\bgio\s+hoa\b|\bthiet\s+ke\s+hoa\b|\bhoa\s+dep\b/.test(`${hintNorm} ${bodyNorm}`)) {
+      const fallback = findCanonicalName('Hoa sinh nhật') || pool[0];
+      return fallback ? [fallback] : [];
     }
     return [];
   }
 
   const chosen = [];
   const topScore = ranked[0][1];
-
-  // Primary pick
   chosen.push(ranked[0][0]);
 
-  // Include secondary categories for genuine multi-category posts!
-  const fruitCat = findCanonicalName('Giỏ trái cây');
+  const fruitCat = findCanonicalName(FRUIT_CATEGORY_NAME);
   const flowerPicks = ranked.filter(([name]) => name !== fruitCat);
 
   for (let i = 1; i < ranked.length && chosen.length < maxCategories; i++) {
     const [catName, pts] = ranked[i];
-    // Always include "Giỏ trái cây" alongside a flower category if fruit is clearly mentioned
     if (catName === fruitCat && pts >= 5) {
       chosen.push(catName);
       continue;
     }
-    // Always include a real flower category alongside "Giỏ trái cây" if the post clearly sells both
     if (ranked[0][0] === fruitCat && flowerPicks.length && catName === flowerPicks[0][0]) {
-      const hasExplicitFlower =
-        /hoa\s+tuoi|bo\s+hoa|gio\s+hoa|lang\s+hoa|lan\s+ho\s+diep|khai\s+truong|hoa\s+cuoi|hoa\s+sinh\s+nhat|ket\s+hop\s+ca\s+hai/.test(
-          `${hintForFlowerBasket} ${bodyForFlowerBasket}`
-        );
-      if (hasExplicitFlower && pts >= 2) {
+      if (pts >= 3) {
         chosen.push(catName);
         continue;
       }
     }
-    // For two distinct flower categories (e.g. Hoa sinh nhật + Hoa bó), keep only strong co-mentions
     if (catName !== fruitCat && ranked[0][0] !== fruitCat) {
-      // Avoid attaching generic fallback "Hoa bó" (low score <= 2) when a specific flower category already won
-      const isGenericFallback = catName === findCanonicalName('Hoa bó') && pts <= 2 && topScore >= 5;
-      if (!isGenericFallback && pts >= 5 && pts >= topScore * 0.45) {
+      if (pts >= 5 && pts >= topScore * 0.45) {
         chosen.push(catName);
       }
     }
   }
 
-  // If primary is "Hoa bó" / generic flower and fruit is explicitly in the productHint or strong body mention, ensure it's included
   if (fruitCat && hasFruitPhrase && !chosen.includes(fruitCat) && chosen.length < maxCategories) {
     chosen.push(fruitCat);
+  }
+
+  // If post explicitly pairs "hoa tuoi" + "gio qua trai cay" without a specific floral occasion
+  const explicitGenericFlower =
+    /\bhoa\s+tuoi\b|\bbo\s+hoa\b|\bgio\s+hoa\b|\bket\s+hop\s+ca\s+hai\b/.test(`${hintNorm} ${bodyNorm}`);
+  if (
+    chosen.length === 1 &&
+    chosen[0] === fruitCat &&
+    explicitGenericFlower &&
+    !chosen.some((c) => c !== fruitCat)
+  ) {
+    const flowerDefault = findCanonicalName('Hoa sinh nhật') || pool.find((c) => c !== fruitCat);
+    if (flowerDefault) chosen.unshift(flowerDefault);
   }
 
   return [...new Set(chosen)].slice(0, maxCategories);
@@ -1304,8 +1297,10 @@ export function icon(name, size = 16) {
 export function getPostStatusMeta(post) {
   if (post.status === 'sending') return { key: 'sending', label: 'Đang gửi lên Meta', tone: 'info' };
   if (post.status === 'canceled') return { key: 'canceled', label: 'Đã hủy', tone: 'mute' };
+  if (post.status === 'scheduled_meta' || (post.done && !post.now && post.status !== 'published')) {
+    return { key: 'scheduled_meta', label: 'Đã lên lịch trên Facebook', tone: 'ok' };
+  }
   if (post.done || post.status === 'published') return { key: 'published', label: 'Đã đăng thành công', tone: 'ok' };
-  if (post.status === 'scheduled_meta') return { key: 'scheduled_meta', label: 'Đã lên lịch trên Facebook', tone: 'ok' };
   if (post.status === 'failed') return { key: 'failed', label: 'Đăng thất bại', tone: 'bad' };
   if (post.ref) return { key: 'ref', label: 'Tư liệu cho AI', tone: 'mute' };
   if (post.draft || post.variant) {

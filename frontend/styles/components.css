@@ -694,6 +694,53 @@ table.data-table {
   background: var(--surface-muted);
 }
 
+.posts-history-table td {
+  vertical-align: middle;
+}
+
+.posts-history-table .col-content {
+  width: 100%;
+  max-width: 0;
+  min-width: 240px;
+}
+
+.posts-history-table .col-count {
+  width: 60px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.posts-history-table .col-time,
+.posts-history-table .col-status,
+.posts-history-table .col-actions {
+  white-space: nowrap;
+}
+
+.posts-history-table .col-actions .table-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.posts-history-table th.col-actions {
+  text-align: right;
+}
+
+.history-post-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-post-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Pages List */
 .page-row {
   display: flex;

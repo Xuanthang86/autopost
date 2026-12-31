@@ -1,4 +1,11 @@
-import { uid, fmtDate, validateImageFile, DEFAULT_FLOWER_CATEGORIES } from './utils.js';
+import {
+  uid,
+  fmtDate,
+  validateImageFile,
+  DEFAULT_FLOWER_CATEGORIES,
+  LEGACY_FLOWER_CATEGORY_MAP,
+  LEGACY_REMOVED_FLOWER_CATEGORIES,
+} from './utils.js';
 import { enhanceImageFile } from './services/imageEnhancer.js';
 
 const STORAGE_KEYS = {
@@ -9,6 +16,7 @@ const STORAGE_KEYS = {
   settings: 'autopost_settings_v1',
   activity: 'autopost_activity_v1',
   flowerCategories: 'autopost_flower_categories_v1',
+  flowerCatsVersion: 'autopost_flower_cats_version',
   flowerCustomDays: 'autopost_flower_custom_days_v1',
   appId: 'fp_app',
   cfgId: 'fp_cfg',
@@ -442,7 +450,45 @@ export function loadStateFromStorage() {
 
   try {
     const rawCats = JSON.parse(localStorage.getItem(STORAGE_KEYS.flowerCategories) || 'null');
-    if (Array.isArray(rawCats)) {
+    const catsVersion = localStorage.getItem(STORAGE_KEYS.flowerCatsVersion);
+    if (catsVersion !== '2') {
+      // One-time migration to the unified 8-category list in exact order, keeping truly custom categories appended
+      const customExtras = Array.isArray(rawCats)
+        ? rawCats
+            .map((x) => String(x || '').trim())
+            .filter(
+              (c) =>
+                c &&
+                !DEFAULT_FLOWER_CATEGORIES.includes(c) &&
+                !LEGACY_FLOWER_CATEGORY_MAP[c] &&
+                !LEGACY_REMOVED_FLOWER_CATEGORIES.has(c)
+            )
+        : [];
+      state.flowerCategories = [...DEFAULT_FLOWER_CATEGORIES, ...new Set(customExtras)];
+      saveFlowerCategories();
+
+      // Migrate post categories to the new unified names
+      let postsMigrated = false;
+      state.posts.forEach((p) => {
+        const curCats = Array.isArray(p.categories) ? p.categories : p.category ? [p.category] : [];
+        const mapped = [];
+        for (const c of curCats) {
+          const nextName = LEGACY_FLOWER_CATEGORY_MAP[c] || c;
+          if (!LEGACY_REMOVED_FLOWER_CATEGORIES.has(nextName) && !mapped.includes(nextName)) {
+            mapped.push(nextName);
+          }
+        }
+        if (JSON.stringify(mapped) !== JSON.stringify(curCats) || p.category !== (mapped[0] || '')) {
+          p.categories = mapped;
+          p.category = mapped[0] || '';
+          postsMigrated = true;
+        }
+      });
+      if (postsMigrated) savePosts();
+
+      state.flower.activeCategory = state.flowerCategories[0] || '';
+      localStorage.setItem(STORAGE_KEYS.flowerCatsVersion, '2');
+    } else if (Array.isArray(rawCats)) {
       const cleaned = [...new Set(rawCats.map((x) => String(x || '').trim()).filter(Boolean))];
       state.flowerCategories = cleaned;
       if (cleaned.length && !cleaned.includes(state.flower.activeCategory)) {
@@ -459,7 +505,9 @@ export function loadStateFromStorage() {
       const cleanedMap = {};
       for (const [cat, list] of Object.entries(rawCatDays)) {
         if (!Array.isArray(list)) continue;
-        cleanedMap[cat] = list.filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date));
+        const mappedCat = LEGACY_FLOWER_CATEGORY_MAP[cat] || cat;
+        if (LEGACY_REMOVED_FLOWER_CATEGORIES.has(mappedCat)) continue;
+        cleanedMap[mappedCat] = list.filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date));
       }
       state.flower.customDaysByCategory = cleanedMap;
     }
@@ -556,7 +604,7 @@ export async function loadAllMedia() {
       size: r.size || r.blob.size || 0,
       width: r.width || 0,
       height: r.height || 0,
-      group: r.group || 'Chung',
+      group: LEGACY_FLOWER_CATEGORY_MAP[r.group] || r.group || 'Chung',
       enhanced: Boolean(r.enhanced),
       qualityNote: r.qualityNote || '',
       originalWidth: r.originalWidth || 0,

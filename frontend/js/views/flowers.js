@@ -723,7 +723,7 @@ export function renderFlowers({ navigate }) {
               state.flower.autoClassifyOnImport = e.target.checked;
             },
           }),
-          'Tự động đọc nội dung & xếp đúng danh mục phù hợp (hỗ trợ đa danh mục, ví dụ: Hoa bó + Giỏ trái cây)',
+          'Tự động đọc nội dung & xếp đúng danh mục phù hợp (hỗ trợ đa danh mục, ví dụ: Hoa sinh nhật + Giỏ quà trái cây)',
         ]),
         el('label', { className: 'chk' }, [
           el('input', {
@@ -794,7 +794,7 @@ export function renderFlowers({ navigate }) {
       getPostCategories(p).some((c) => (mediaByCat[c] || []).length > 0)
     );
     if (!hasAnyRelevantMedia && !categoryMedia.length) {
-      toast('Hãy tải ảnh vào danh mục hoa (và danh mục liên quan như Giỏ trái cây) trước khi sắp xếp.', 'warn');
+      toast('Hãy tải ảnh vào danh mục hoa (và danh mục liên quan như Giỏ quà trái cây) trước khi sắp xếp.', 'warn');
       return;
     }
 
@@ -1555,7 +1555,7 @@ export function renderFlowers({ navigate }) {
           el('p', {
             className: 'field-help',
             style: 'margin-bottom:10px;',
-            text: 'Chọn 1 hoặc nhiều danh mục (ví dụ: Hoa bó + Giỏ trái cây) để tự động lấy ảnh cân bằng từ tất cả các nhóm đã chọn.',
+            text: 'Chọn 1 hoặc nhiều danh mục (ví dụ: Hoa sinh nhật + Giỏ quà trái cây) để tự động lấy ảnh cân bằng từ tất cả các nhóm đã chọn.',
           }),
           wrap,
         ],
@@ -1690,7 +1690,7 @@ export function renderFlowers({ navigate }) {
                   type: 'button',
                   className: 'btn btn-sm',
                   text: getPostCategories(p).length > 1 ? `Đa danh mục (${getPostCategories(p).length})` : '+ Đa danh mục',
-                  title: 'Thêm hoặc bớt danh mục để lấy ảnh từ nhiều nhóm (ví dụ: Hoa + Giỏ trái cây)',
+                  title: 'Thêm hoặc bớt danh mục để lấy ảnh từ nhiều nhóm (ví dụ: Hoa sinh nhật + Giỏ quà trái cây)',
                   onClick: openEditPostCatsModal,
                 })
               : null,

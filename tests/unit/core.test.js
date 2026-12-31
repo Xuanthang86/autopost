@@ -395,26 +395,48 @@ test('getPostStatusMeta clearly identifies over-29-day Meta scheduling limit and
 });
 
 import {
+  DEFAULT_FLOWER_CATEGORIES,
   classifyPostCategories,
   distributeMultiCategoryMediaToPosts,
   getPostCategories,
   formatPostCategories,
 } from '../../frontend/js/utils.js';
 
-test('classifyPostCategories handles single, multi-category (hoa + giỏ trái cây), and avoids false Hoa giỏ matches', () => {
+test('DEFAULT_FLOWER_CATEGORIES matches exact unified 8 categories and order', () => {
+  assert.deepEqual(DEFAULT_FLOWER_CATEGORIES, [
+    'Hoa cưới & tình yêu',
+    'Hoa sinh nhật',
+    'Hoa khai trương',
+    'Hoa tốt nghiệp',
+    'Hoa Tulip',
+    'Hoa Lan',
+    'Giỏ quà trái cây',
+    'Hoa viếng',
+  ]);
+});
+
+test('getPostStatusMeta distinguishes scheduled_meta from published when done is true', () => {
+  const sched = getPostStatusMeta({ done: true, now: false, status: 'scheduled_meta', time: '2026-12-15T11:30' });
+  assert.equal(sched.key, 'scheduled_meta');
+  assert.equal(sched.label, 'Đã lên lịch trên Facebook');
+
+  const pub = getPostStatusMeta({ done: true, now: true, status: 'published' });
+  assert.equal(pub.key, 'published');
+  assert.equal(pub.label, 'Đã đăng thành công');
+});
+
+test('classifyPostCategories maps posts into the unified 8 categories including multi-category combos', () => {
   const fruitOnly = classifyPostCategories({
     text: 'Giỏ quà trái cây nhập khẩu tươi ngon cho ngày sum họp.',
     productHint: 'Giỏ quà trái cây',
   });
-  assert.deepEqual(fruitOnly, ['Giỏ trái cây']);
-  assert.ok(!fruitOnly.includes('Hoa giỏ'));
+  assert.deepEqual(fruitOnly, ['Giỏ quà trái cây']);
 
   const combo = classifyPostCategories({
     text: 'Combo hoa tươi rực rỡ kết hợp giỏ quà trái cây sang trọng gửi tặng đối tác.',
     productHint: 'Hoa tươi và giỏ quà trái cây',
   });
-  assert.ok(combo.includes('Giỏ trái cây'));
-  assert.ok(combo.includes('Hoa bó'));
+  assert.ok(combo.includes('Giỏ quà trái cây'));
   assert.ok(combo.length >= 2);
 
   const birthdayFruit = classifyPostCategories({
@@ -422,36 +444,56 @@ test('classifyPostCategories handles single, multi-category (hoa + giỏ trái c
     productHint: 'Hoa sinh nhật & giỏ trái cây',
   });
   assert.ok(birthdayFruit.includes('Hoa sinh nhật'));
-  assert.ok(birthdayFruit.includes('Giỏ trái cây'));
+  assert.ok(birthdayFruit.includes('Giỏ quà trái cây'));
 
-  const opening = classifyPostCategories({
-    text: 'Kệ hoa khai trương hồng phát rực rỡ mừng khai trương cửa hàng mới.',
-  });
-  assert.deepEqual(opening, ['Hoa khai trương']);
+  assert.deepEqual(
+    classifyPostCategories({ text: 'Bó hoa cưới cầm tay cô dâu lãng mạn cho lễ cưới.' }),
+    ['Hoa cưới & tình yêu']
+  );
+  assert.deepEqual(
+    classifyPostCategories({ text: 'Kệ hoa khai trương hồng phát rực rỡ mừng khai trương cửa hàng mới.' }),
+    ['Hoa khai trương']
+  );
+  assert.deepEqual(
+    classifyPostCategories({ text: 'Hoa tốt nghiệp tươi rực rỡ mừng lễ tốt nghiệp cử nhân.' }),
+    ['Hoa tốt nghiệp']
+  );
+  assert.deepEqual(
+    classifyPostCategories({ text: 'Bó hoa Tulip nhập khẩu thanh lịch và tinh tế.' }),
+    ['Hoa Tulip']
+  );
+  assert.deepEqual(
+    classifyPostCategories({ text: 'Chậu lan hồ điệp sang trọng tặng sếp.' }),
+    ['Hoa Lan']
+  );
+  assert.deepEqual(
+    classifyPostCategories({ text: 'Vòng hoa viếng trang trọng thành kính phân ưu.' }),
+    ['Hoa viếng']
+  );
 
   const customCat = classifyPostCategories({
     text: 'Bó hoa hồng sáp thơm lâu giữ trọn kỷ niệm.',
-    availableCategories: ['Hoa bó', 'Hoa hồng sáp', 'Giỏ trái cây'],
+    availableCategories: [...DEFAULT_FLOWER_CATEGORIES, 'Hoa hồng sáp'],
   });
   assert.ok(customCat.includes('Hoa hồng sáp'));
 
-  assert.deepEqual(getPostCategories({ category: 'Hoa bó', categories: ['Hoa bó', 'Giỏ trái cây', 'Hoa bó'] }), [
-    'Hoa bó',
-    'Giỏ trái cây',
-  ]);
-  assert.equal(formatPostCategories({ categories: ['Hoa bó', 'Giỏ trái cây'] }), 'Hoa bó + Giỏ trái cây');
+  assert.deepEqual(
+    getPostCategories({ category: 'Hoa sinh nhật', categories: ['Hoa sinh nhật', 'Giỏ quà trái cây', 'Hoa sinh nhật'] }),
+    ['Hoa sinh nhật', 'Giỏ quà trái cây']
+  );
+  assert.equal(formatPostCategories({ categories: ['Hoa sinh nhật', 'Giỏ quà trái cây'] }), 'Hoa sinh nhật + Giỏ quà trái cây');
 });
 
 test('distributeMultiCategoryMediaToPosts balances photos across all assigned categories without duplicates', () => {
   const mediaByCategory = {
-    'Hoa bó': ['h1', 'h2', 'h3', 'h4'],
-    'Giỏ trái cây': ['f1', 'f2', 'f3', 'f4'],
+    'Hoa sinh nhật': ['h1', 'h2', 'h3', 'h4'],
+    'Giỏ quà trái cây': ['f1', 'f2', 'f3', 'f4'],
     'Hoa khai trương': ['k1', 'k2', 'k3'],
   };
   const posts = [
-    { categories: ['Hoa bó', 'Giỏ trái cây'] },
+    { categories: ['Hoa sinh nhật', 'Giỏ quà trái cây'] },
     { categories: ['Hoa khai trương'] },
-    { categories: ['Hoa bó', 'Giỏ trái cây'] },
+    { categories: ['Hoa sinh nhật', 'Giỏ quà trái cây'] },
   ];
   const res = distributeMultiCategoryMediaToPosts({
     posts,

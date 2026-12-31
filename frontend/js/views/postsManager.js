@@ -93,25 +93,30 @@ export function renderPostsManager({ defaultTab = 'all', navigate }) {
   root.appendChild(
     el('div', { className: 'panel', style: 'padding:0;overflow:hidden;' },
       el('div', { className: 'table-wrap' },
-        el('table', { className: 'data-table' }, [
+        el('table', { className: 'data-table posts-history-table' }, [
           el('thead', {}, el('tr', {}, [
-            el('th', { text: 'Nội dung' }),
-            el('th', { text: 'Ảnh' }),
-            el('th', { text: 'Thời gian' }),
-            el('th', { text: 'Trạng thái' }),
-            el('th', { text: 'Thao tác' }),
+            el('th', { text: 'Nội dung', className: 'col-content' }),
+            el('th', { text: 'Ảnh', className: 'col-count' }),
+            el('th', { text: 'Thời gian', className: 'col-time' }),
+            el('th', { text: 'Trạng thái', className: 'col-status' }),
+            el('th', { text: 'Thao tác', className: 'col-actions' }),
           ])),
           el('tbody', {}, list.map((p) => {
             const st = getPostStatusMeta(p);
+            const rawLine = (p.text || '(Không có chữ)').replace(/\s+/g, ' ').trim();
+            const normalizedMsg = String(p.msg || '').trim().replace(/\.+$/, '');
+            const showSubMsg = Boolean(normalizedMsg && normalizedMsg.toLowerCase() !== st.label.toLowerCase());
             return el('tr', {}, [
-              el('td', {}, [
-                el('div', { text: (p.text || '(Không có chữ)').replace(/\s+/g, ' ').slice(0, 90), style: 'font-weight:500;' }),
-                p.msg ? el('div', { text: p.msg, style: 'font-size:12px;color:var(--ink-muted);margin-top:2px;' }) : null,
+              el('td', { className: 'col-content' }, [
+                el('div', { className: 'history-post-title', text: rawLine, title: rawLine }),
+                showSubMsg
+                  ? el('div', { className: 'history-post-sub', text: p.msg, title: p.msg })
+                  : null,
               ]),
-              el('td', { className: 'mono', text: String(p.fileIds?.length || 0) }),
-              el('td', { className: 'mono', style: 'white-space:nowrap;' }, p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || '—'),
-              el('td', {}, el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' })),
-              el('td', {}, el('div', { className: 'table-actions' }, [
+              el('td', { className: 'mono col-count', text: String(p.fileIds?.length || 0) }),
+              el('td', { className: 'mono col-time' }, p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || '—'),
+              el('td', { className: 'col-status' }, el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' })),
+              el('td', { className: 'col-actions' }, el('div', { className: 'table-actions' }, [
                 el('button', { type: 'button', className: 'btn btn-sm', text: 'Xem trước', onClick: () => previewPostModal(p) }),
                 st.key === 'failed'
                   ? el('button', {
@@ -140,7 +145,16 @@ export function renderPostsManager({ defaultTab = 'all', navigate }) {
                   className: 'btn btn-sm',
                   text: 'Tạo bản sao',
                   onClick: () => {
-                    state.posts.push(createPost({ text: p.text, fileIds: [...(p.fileIds || [])], draft: true, status: 'draft' }));
+                    state.posts.push(
+                      createPost({
+                        text: p.text,
+                        category: p.category || '',
+                        categories: Array.isArray(p.categories) ? [...p.categories] : p.category ? [p.category] : [],
+                        fileIds: [...(p.fileIds || [])],
+                        draft: true,
+                        status: 'draft',
+                      })
+                    );
                     savePosts();
                     toast('Đã nhân bản thành bản nháp mới.', 'ok');
                     emit('all');

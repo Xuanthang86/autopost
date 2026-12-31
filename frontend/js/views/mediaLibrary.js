@@ -27,7 +27,7 @@ export function renderMediaLibrary({ navigate }) {
     type: 'text',
     value: 'Chung',
     list: groupDatalistId,
-    placeholder: 'Chọn hoặc nhập nhóm ảnh (VD: Hoa bó, Giỏ trái cây)',
+    placeholder: 'Chọn hoặc nhập nhóm ảnh (VD: Hoa sinh nhật, Giỏ quà trái cây)',
     'aria-label': 'Nhóm tải lên',
   });
 
