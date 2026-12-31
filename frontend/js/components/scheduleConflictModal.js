@@ -7,10 +7,81 @@ import {
   collectOccupiedSlots,
   computeGoldenSchedule,
   getPostStatusMeta,
+  validateScheduleTime,
   fmtDate,
   icon,
 } from '../utils.js';
 import { openModal, toast } from './ui.js';
+
+/**
+ * Pulls posts that exceed Meta's 29-day scheduling limit (or are too soon/past)
+ * into free golden-hour slots strictly inside the valid [10m, 29d] window.
+ */
+export function fitPostsIntoMeta29Days({ emitReason = 'calendar' } = {}) {
+  const nowMs = Date.now();
+  const minMs = nowMs + 15 * 60_000;
+  const maxMs = nowMs + 28.9 * 86400 * 1000; // Small safety buffer under 29d
+
+  const targets = state.posts.filter((p) => {
+    if (!p || p.done || p.now || p.ref || p.status === 'canceled' || p.status === 'sending' || !p.time) return false;
+    const v = validateScheduleTime(p.time, nowMs);
+    return !v.valid && String(v.reason || '').includes('29 ngày');
+  });
+
+  if (!targets.length) {
+    toast('Không có bài nào vượt giới hạn 29 ngày của Facebook.', 'ok');
+    return 0;
+  }
+
+  const targetIds = new Set(targets.map((p) => p.id));
+  const occupied = collectOccupiedSlots(state.posts, { excludeIds: targetIds });
+  const taken = new Set(occupied.keys());
+
+  const candidateHours = ['07:30', '08:00', '08:30', '09:00', '09:30', '10:30', '11:30', '12:00', '14:00', '16:30', '17:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30'];
+
+  // Collect free slots from latest valid day backward so pushed posts stay close to end of month
+  const freeSlots = [];
+  const startDay = new Date(nowMs);
+  startDay.setHours(0, 0, 0, 0);
+  for (let d = 28; d >= 0; d--) {
+    const day = new Date(startDay);
+    day.setDate(startDay.getDate() + d);
+    const iso = fmtDate(day);
+    for (let hIdx = candidateHours.length - 1; hIdx >= 0; hIdx--) {
+      const h = candidateHours[hIdx];
+      const key = `${iso}T${h}`;
+      if (taken.has(key)) continue;
+      const dt = new Date(`${key}:00`).getTime();
+      if (dt >= minMs && dt <= maxMs) {
+        freeSlots.push(key);
+      }
+    }
+  }
+
+  let moved = 0;
+  const chosen = freeSlots.slice(0, targets.length).sort();
+  targets.forEach((p, idx) => {
+    const slot = chosen[idx];
+    if (!slot) return;
+    p.time = slot;
+    if (!p.draft) p.status = 'queued';
+    p.updatedAt = new Date().toISOString();
+    taken.add(slot);
+    moved++;
+  });
+
+  savePosts();
+  logActivity('schedule', `Đã điều chỉnh ${moved}/${targets.length} bài về trong giới hạn 29 ngày Facebook`, '', 'ok');
+  toast(
+    moved < targets.length
+      ? `Đã điều chỉnh ${moved}/${targets.length} bài vào khung 29 ngày hợp lệ. Phần còn lại nên gửi ở đợt tiếp theo.`
+      : `Đã điều chỉnh ${moved} bài về khung giờ vàng trống trong giới hạn 29 ngày của Facebook.`,
+    moved < targets.length ? 'warn' : 'ok',
+    6500
+  );
+  emit(emitReason);
+  return moved;
+}
 
 function shortExcerpt(text, max = 56) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();

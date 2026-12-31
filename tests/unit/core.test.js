@@ -357,3 +357,39 @@ test('collectOccupiedSlots and findScheduleConflicts detect duplicates and avoid
     ['2027-01-10T21:00', '2027-01-12T09:00', '2027-01-12T20:00']
   );
 });
+
+import { computeImageEnhancePlan } from '../../frontend/js/services/imageEnhancer.js';
+import { getPostStatusMeta } from '../../frontend/js/utils.js';
+
+test('computeImageEnhancePlan upscales small photos, caps huge photos, adjusts dark/flat exposure, and skips GIF', () => {
+  const gifPlan = computeImageEnhancePlan({ width: 500, height: 500, type: 'image/gif' });
+  assert.equal(gifPlan.skip, true);
+
+  const smallDark = computeImageEnhancePlan({ width: 600, height: 450, type: 'image/jpeg', avgLuma: 80, contrastSpread: 55 });
+  assert.equal(smallDark.skip, false);
+  assert.equal(smallDark.targetWidth, 1200);
+  assert.equal(smallDark.targetHeight, 900);
+  assert.ok(smallDark.brightness > 1.05);
+  assert.ok(smallDark.contrast > 1.1);
+  assert.ok(smallDark.sharpen > 0.25);
+
+  const huge = computeImageEnhancePlan({ width: 4000, height: 3000, type: 'image/png', avgLuma: 130, contrastSpread: 110 });
+  assert.equal(huge.targetWidth, 2048);
+  assert.equal(huge.targetHeight, 1536);
+  assert.equal(huge.resized, true);
+});
+
+test('getPostStatusMeta clearly identifies over-29-day Meta scheduling limit and too-soon times', () => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  const far = new Date(Date.now() + 31 * 86400 * 1000);
+  const farMeta = getPostStatusMeta({ time: fmt(far), status: 'queued', now: false });
+  assert.equal(farMeta.code, 'over_29_days');
+  assert.match(farMeta.label, /29 ngày/);
+
+  const past = new Date(Date.now() - 3600 * 1000);
+  const pastMeta = getPostStatusMeta({ time: fmt(past), status: 'queued', now: false });
+  assert.equal(pastMeta.code, 'too_soon');
+  assert.match(pastMeta.label, /đã qua|quá gần/);
+});

@@ -1,4 +1,5 @@
 import { uid, fmtDate, validateImageFile, DEFAULT_FLOWER_CATEGORIES } from './utils.js';
+import { enhanceImageFile } from './services/imageEnhancer.js';
 
 const STORAGE_KEYS = {
   posts: 'fp', // Preserve existing key for seamless migration
@@ -95,6 +96,7 @@ export const state = {
     aiProvider: 'gemini',
     density: 'comfortable',
     toastEnabled: true,
+    autoEnhanceImages: true,
     metaAppId: '',
     metaCfgId: '',
   },
@@ -512,6 +514,11 @@ export async function loadAllMedia() {
       width: r.width || 0,
       height: r.height || 0,
       group: r.group || 'Chung',
+      enhanced: Boolean(r.enhanced),
+      qualityNote: r.qualityNote || '',
+      originalWidth: r.originalWidth || 0,
+      originalHeight: r.originalHeight || 0,
+      originalSize: r.originalSize || 0,
       lastModified: r.lastModified || Date.now(),
       blob: r.blob,
     }))
@@ -545,30 +552,74 @@ export function getMediaFile(id) {
   });
 }
 
-export async function addMediaFiles(fileList, group = 'Chung') {
+export async function addMediaFiles(fileList, group = 'Chung', { autoEnhance, onProgress } = {}) {
   const files = [...(fileList || [])];
   const added = [];
   const rejected = [];
+  let enhancedCount = 0;
+  const shouldEnhance = autoEnhance !== undefined ? Boolean(autoEnhance) : state.settings.autoEnhanceImages !== false;
   const db = await openMediaDB();
 
-  for (const file of files) {
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
     const check = validateImageFile(file);
     if (!check.valid) {
       rejected.push({ name: file?.name || 'tệp', reason: check.reason });
       continue;
     }
+
+    if (typeof onProgress === 'function') onProgress(i + 1, files.length, file.name || 'ảnh');
+
     const id = uid('m');
-    const dims = await readImageDimensions(file);
+    let finalBlob = file;
+    let finalName = file.name || 'image.jpg';
+    let finalType = file.type || 'image/jpeg';
+    let finalSize = file.size || 0;
+    let width = 0;
+    let height = 0;
+    let enhanced = false;
+    let qualityNote = '';
+    let originalWidth = 0;
+    let originalHeight = 0;
+    let originalSize = file.size || 0;
+
+    if (shouldEnhance) {
+      const enh = await enhanceImageFile(file);
+      finalBlob = enh.blob || file;
+      finalName = enh.file?.name || finalName;
+      finalType = enh.type || finalType;
+      finalSize = enh.size || finalSize;
+      width = enh.width || 0;
+      height = enh.height || 0;
+      enhanced = Boolean(enh.enhanced);
+      qualityNote = enh.qualityNote || '';
+      originalWidth = enh.originalWidth || width;
+      originalHeight = enh.originalHeight || height;
+      originalSize = enh.originalSize || originalSize;
+      if (enhanced) enhancedCount++;
+    } else {
+      const dims = await readImageDimensions(file);
+      width = dims.width;
+      height = dims.height;
+      originalWidth = width;
+      originalHeight = height;
+    }
+
     const record = {
       id,
-      name: file.name || 'image.jpg',
-      type: file.type || 'image/jpeg',
-      size: file.size || 0,
-      width: dims.width,
-      height: dims.height,
+      name: finalName,
+      type: finalType,
+      size: finalSize,
+      width,
+      height,
       group: String(group || 'Chung').trim() || 'Chung',
+      enhanced,
+      qualityNote,
+      originalWidth,
+      originalHeight,
+      originalSize,
       lastModified: file.lastModified || Date.now(),
-      blob: file,
+      blob: finalBlob,
     };
 
     if (db) {
@@ -588,10 +639,65 @@ export async function addMediaFiles(fileList, group = 'Chung') {
 
   state.media.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
   if (added.length) {
-    logActivity('media', `Đã tải lên ${added.length} ảnh`, rejected.length ? `Bỏ qua ${rejected.length} tệp không hợp lệ.` : '', 'ok');
+    const parts = [];
+    if (enhancedCount) parts.push(`Đã tối ưu chất lượng ${enhancedCount} ảnh.`);
+    if (rejected.length) parts.push(`Bỏ qua ${rejected.length} tệp không hợp lệ.`);
+    logActivity('media', `Đã tải lên ${added.length} ảnh`, parts.join(' '), 'ok');
   }
   emit('media');
-  return { added, rejected };
+  return { added, rejected, enhancedCount };
+}
+
+export async function enhanceExistingMedia(ids = [], { onProgress } = {}) {
+  const targets = state.media.filter((m) => (!ids.length || ids.includes(m.id)) && !m.enhanced && String(m.type || '').toLowerCase() !== 'image/gif');
+  if (!targets.length) return { updated: 0 };
+
+  const db = await openMediaDB();
+  let updated = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    const item = targets[i];
+    if (typeof onProgress === 'function') onProgress(i + 1, targets.length, item.name || 'ảnh');
+    const file = getMediaFile(item.id);
+    if (!file) continue;
+    const enh = await enhanceImageFile(file);
+    if (!enh.enhanced) continue;
+
+    item.blob = enh.blob;
+    item.type = enh.type;
+    item.size = enh.size;
+    item.width = enh.width || item.width;
+    item.height = enh.height || item.height;
+    item.enhanced = true;
+    item.qualityNote = enh.qualityNote || 'Đã tối ưu';
+    item.originalWidth = item.originalWidth || enh.originalWidth || item.width;
+    item.originalHeight = item.originalHeight || enh.originalHeight || item.height;
+    item.originalSize = item.originalSize || enh.originalSize || item.size;
+
+    if (mediaBlobUrlCache.has(item.id)) {
+      URL.revokeObjectURL(mediaBlobUrlCache.get(item.id));
+      mediaBlobUrlCache.delete(item.id);
+    }
+
+    if (db) {
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(MEDIA_STORE, 'readwrite');
+          tx.objectStore(MEDIA_STORE).put(item);
+          tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    }
+    updated++;
+  }
+
+  if (updated) {
+    logActivity('media', `Đã tự động tăng chất lượng ${updated} ảnh có sẵn`, '', 'ok');
+    emit('media');
+  }
+  return { updated };
 }
 
 export async function updateMediaMeta(id, patch) {
@@ -753,6 +859,8 @@ export function computeStats() {
     pagesConnected: state.pages.length,
     pagesSelected: state.pages.filter((p) => p.selected).length,
     totalPosts: state.posts.length,
+    composerActive: 0,
+    historyTotal: 0,
     drafts: 0,
     queued: 0,
     scheduledMeta: 0,
@@ -762,12 +870,21 @@ export function computeStats() {
     mediaCount: state.media.length,
   };
   for (const p of state.posts) {
+    const isPublished = p.status === 'published' || (p.done && p.now);
+    const isScheduledMeta = p.status === 'scheduled_meta' || (p.done && !p.now);
     if (p.status === 'canceled') counts.canceled++;
     else if (p.status === 'failed') counts.failed++;
-    else if (p.status === 'published' || (p.done && p.now)) counts.published++;
-    else if (p.status === 'scheduled_meta' || (p.done && !p.now)) counts.scheduledMeta++;
+    else if (isPublished) counts.published++;
+    else if (isScheduledMeta) counts.scheduledMeta++;
     else if (p.status === 'queued' || p.status === 'sending') counts.queued++;
     else counts.drafts++;
+
+    if (p.status !== 'canceled' && !isPublished && !isScheduledMeta && !p.done) {
+      counts.composerActive++;
+    }
+    if (isPublished || isScheduledMeta) {
+      counts.historyTotal++;
+    }
   }
   return counts;
 }

@@ -16,7 +16,7 @@ import {
   icon,
 } from '../utils.js';
 import { pageHeader, createDateField, emptyState, toast, confirmDialog } from '../components/ui.js';
-import { openOccupiedScheduleModal, resolveScheduleConflicts } from '../components/scheduleConflictModal.js';
+import { openOccupiedScheduleModal, resolveScheduleConflicts, fitPostsIntoMeta29Days } from '../components/scheduleConflictModal.js';
 import { openSendConfirmation, isPostEligibleToSend } from '../services/publishRunner.js';
 
 function applyConsecutiveSchedule(postsPerDay = 1) {
@@ -289,21 +289,27 @@ export function renderCalendar({ navigate }) {
       ]),
       (() => {
         const conf = findScheduleConflicts(state.posts);
+        const over29Count = state.posts.filter(
+          (p) => !p.done && !p.now && !p.ref && p.status !== 'canceled' && p.time && getPostStatusMeta(p).code === 'over_29_days'
+        ).length;
         const daysNum = Math.max(0, Number.parseInt(state.flower.scheduleDays, 10) || 0);
         const perDayNum = Number(state.flower.postsPerDay) === 2 ? 2 : 1;
         const endIso = daysNum > 0 ? addDaysISO(state.settings.startDate || fmtDate(new Date()), daysNum - 1) : '';
         return el('div', { className: 'stack', style: 'gap:10px;' }, [
           state.settings.consecutive && daysNum > 0
             ? el('div', {
-                className: `notice ${conf.duplicateSlots.length ? 'warn' : 'info'}`,
+                className: `notice ${conf.duplicateSlots.length || over29Count ? 'warn' : 'info'}`,
                 style: 'font-size:13px;',
-                text: `Khoảng xếp lịch: ${fmtDMY(state.settings.startDate)} → ${fmtDMY(endIso)} (${daysNum} ngày × ${perDayNum} bài/ngày = ${daysNum * perDayNum} khung giờ).${conf.duplicateSlots.length ? ` Hiện có ${conf.duplicateSlots.length} khung giờ đang bị trùng.` : ''}`,
+                text: `Khoảng xếp lịch: ${fmtDMY(state.settings.startDate)} → ${fmtDMY(endIso)} (${daysNum} ngày × ${perDayNum} bài/ngày = ${daysNum * perDayNum} khung giờ).${conf.duplicateSlots.length ? ` Hiện có ${conf.duplicateSlots.length} khung giờ đang bị trùng.` : ''}${over29Count ? ` Có ${over29Count} bài vượt giới hạn 29 ngày của Facebook.` : ''}`,
               })
-            : conf.duplicateSlots.length
+            : conf.duplicateSlots.length || over29Count
               ? el('div', {
                   className: 'notice warn',
                   style: 'font-size:13px;',
-                  text: `Phát hiện ${conf.duplicateSlots.length} khung giờ đang bị trùng lặp giữa các bài viết.`,
+                  text: [
+                    conf.duplicateSlots.length ? `Phát hiện ${conf.duplicateSlots.length} khung giờ đang bị trùng lặp giữa các bài viết.` : '',
+                    over29Count ? `Có ${over29Count} bài vượt giới hạn hẹn lịch 29 ngày của Facebook — bạn có thể chờ đến gần ngày đăng hoặc bấm "Xếp gọn trong 29 ngày".` : '',
+                  ].filter(Boolean).join(' '),
                 })
               : null,
           el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
@@ -326,6 +332,14 @@ export function renderCalendar({ navigate }) {
                   className: 'btn btn-sm',
                   text: `Tự động gỡ ${conf.duplicateSlots.length} giờ trùng`,
                   onClick: () => resolveScheduleConflicts({ postsPerDay: perDayNum, emitReason: 'calendar' }),
+                })
+              : null,
+            over29Count
+              ? el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm',
+                  text: `Xếp gọn ${over29Count} bài trong 29 ngày`,
+                  onClick: () => fitPostsIntoMeta29Days({ emitReason: 'calendar' }),
                 })
               : null,
           ]),
@@ -499,7 +513,15 @@ export function renderCalendar({ navigate }) {
                       p.msg ? el('div', { text: p.msg, style: 'font-size:12px;color:var(--ink-muted);margin-top:2px;' }) : null,
                     ]),
                     el('td', { className: 'mono', style: 'white-space:nowrap;' }, p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || 'Chưa đặt'),
-                    el('td', {}, el('span', { className: `status-text ${st.tone}`, text: st.label })),
+                    el('td', {}, [
+                      el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
+                      st.reason && (st.code === 'over_29_days' || st.code === 'too_soon')
+                        ? el('div', {
+                            text: st.code === 'over_29_days' ? 'Quá hạn 29 ngày tính từ hôm nay' : 'Cần cách hiện tại ≥ 10 phút',
+                            style: 'font-size:11.5px;color:var(--ink-muted);margin-top:2px;',
+                          })
+                        : null,
+                    ]),
                     el('td', {}, el('div', { className: 'row', style: 'gap:6px;flex-wrap:nowrap;' }, [
                       !p.done && p.status !== 'canceled'
                         ? el('button', {

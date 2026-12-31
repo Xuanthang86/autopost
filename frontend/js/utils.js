@@ -904,9 +904,28 @@ export function getPostStatusMeta(post) {
   if (post.now) return { key: 'queued', label: 'Sẵn sàng đăng ngay', tone: 'info' };
   if (post.time) {
     const v = validateScheduleTime(post.time);
-    return v.valid
-      ? { key: 'queued', label: 'Chờ gửi lịch lên Meta', tone: 'info' }
-      : { key: 'draft', label: 'Giờ đăng cần điều chỉnh', tone: 'warn' };
+    if (v.valid) {
+      return { key: 'queued', label: 'Chờ gửi lịch lên Meta', tone: 'info' };
+    }
+    if (String(v.reason || '').includes('29 ngày')) {
+      return {
+        key: 'draft',
+        code: 'over_29_days',
+        label: 'Vượt giới hạn 29 ngày FB',
+        reason: v.reason,
+        tone: 'warn',
+      };
+    }
+    if (String(v.reason || '').includes('10 phút')) {
+      return {
+        key: 'draft',
+        code: 'too_soon',
+        label: 'Giờ đăng đã qua / quá gần',
+        reason: v.reason,
+        tone: 'warn',
+      };
+    }
+    return { key: 'draft', code: 'invalid_time', label: 'Giờ đăng cần điều chỉnh', reason: v.reason, tone: 'warn' };
   }
   return { key: 'draft', label: 'Bản nháp', tone: 'mute' };
 }

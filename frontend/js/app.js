@@ -33,7 +33,7 @@ const NAV_GROUPS = [
   {
     label: 'Nội dung',
     items: [
-      { id: 'composer', label: 'Soạn thảo bài viết', icon: 'edit', countKey: 'totalPosts' },
+      { id: 'composer', label: 'Soạn thảo bài viết', icon: 'edit', countKey: 'composerActive' },
       { id: 'flowers', label: 'Danh mục hoa', icon: 'flower' },
       { id: 'ai', label: 'Biên tập bằng AI', icon: 'spark' },
       { id: 'media', label: 'Thư viện hình ảnh', icon: 'image', countKey: 'mediaCount' },
@@ -43,7 +43,7 @@ const NAV_GROUPS = [
     label: 'Xuất bản',
     items: [
       { id: 'calendar', label: 'Lịch đăng bài', icon: 'calendar' },
-      { id: 'published', label: 'Bài viết đã đăng', icon: 'check', countKey: 'published' },
+      { id: 'published', label: 'Lịch sử đăng bài', icon: 'check', countKey: 'historyTotal' },
       { id: 'drafts', label: 'Bản nháp', icon: 'file', countKey: 'drafts' },
     ],
   },
@@ -66,7 +66,7 @@ const ROUTE_TITLES = {
   ai: 'Biên tập bằng AI',
   media: 'Thư viện hình ảnh',
   calendar: 'Lịch đăng bài',
-  published: 'Bài viết đã đăng',
+  published: 'Lịch sử đăng bài',
   drafts: 'Bản nháp',
   activity: 'Lịch sử hoạt động',
   settings: 'Cài đặt',
@@ -90,15 +90,32 @@ function toggleSidebar() {
   document.getElementById('sidebar-backdrop')?.classList.toggle('open', sidebarOpen);
 }
 
-export function navigate(route) {
+function getRoutePath(route) {
+  return route === 'overview' ? '/' : `/${route}`;
+}
+
+function resolveRouteFromLocation() {
+  const hashRoute = window.location.hash.replace(/^#\/?/, '').trim();
+  if (hashRoute && ROUTE_TITLES[hashRoute]) {
+    return { route: hashRoute, hadHash: true };
+  }
+  const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').trim();
+  if (!cleanPath) return { route: 'overview', hadHash: Boolean(window.location.hash) };
+  if (ROUTE_TITLES[cleanPath]) return { route: cleanPath, hadHash: Boolean(window.location.hash) };
+  return { route: 'overview', hadHash: Boolean(window.location.hash) };
+}
+
+export function navigate(route, { replace = false } = {}) {
   const valid = ROUTE_TITLES[route] ? route : 'overview';
   state.route = valid;
   if (valid === 'drafts') state.manager.tab = 'draft';
   if (valid === 'published') state.manager.tab = 'published';
   closeSidebar();
   notifOpen = false;
-  if (window.location.hash !== `#${valid}`) {
-    window.history.replaceState(null, '', `#${valid}`);
+  const nextPath = getRoutePath(valid);
+  if (window.location.pathname !== nextPath || window.location.hash) {
+    const fn = replace ? window.history.replaceState : window.history.pushState;
+    fn.call(window.history, { route: valid }, '', nextPath);
   }
   renderApp();
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -237,14 +254,14 @@ function renderShell() {
         onClick: toggleSidebar,
       }, icon('menu', 18)),
       el('a', {
-        href: '#overview',
+        href: '/',
         className: 'topbar-brand',
         onClick: (e) => {
           e.preventDefault();
           navigate('overview');
         },
       }, [
-        el('img', { src: 'public/logo-mark.png', alt: 'Logo Autopost' }),
+        el('img', { src: '/public/logo-mark.png', alt: 'Logo Autopost' }),
         el('span', { text: 'Autopost' }),
       ]),
     ]),
@@ -317,9 +334,12 @@ function bootstrap() {
   mountOverlayHosts();
   loadStateFromStorage();
 
-  const initialHash = window.location.hash.replace(/^#/, '');
-  if (initialHash && ROUTE_TITLES[initialHash]) {
-    state.route = initialHash;
+  const initial = resolveRouteFromLocation();
+  state.route = initial.route;
+  if (initial.route === 'drafts') state.manager.tab = 'draft';
+  if (initial.route === 'published') state.manager.tab = 'published';
+  if (initial.hadHash) {
+    window.history.replaceState({ route: initial.route }, '', getRoutePath(initial.route));
   }
 
   document.addEventListener('click', () => {
@@ -341,11 +361,29 @@ function bootstrap() {
     }
   });
 
-  window.addEventListener('hashchange', () => {
-    const next = window.location.hash.replace(/^#/, '');
-    if (next && ROUTE_TITLES[next] && next !== state.route) {
-      state.route = next;
+  window.addEventListener('popstate', () => {
+    const resolved = resolveRouteFromLocation();
+    if (resolved.hadHash) {
+      window.history.replaceState({ route: resolved.route }, '', getRoutePath(resolved.route));
+    }
+    if (resolved.route !== state.route) {
+      state.route = resolved.route;
+      if (resolved.route === 'drafts') state.manager.tab = 'draft';
+      if (resolved.route === 'published') state.manager.tab = 'published';
       renderApp();
+    }
+  });
+
+  window.addEventListener('hashchange', () => {
+    const next = window.location.hash.replace(/^#\/?/, '').trim();
+    if (next && ROUTE_TITLES[next]) {
+      window.history.replaceState({ route: next }, '', getRoutePath(next));
+      if (next !== state.route) {
+        state.route = next;
+        if (next === 'drafts') state.manager.tab = 'draft';
+        if (next === 'published') state.manager.tab = 'published';
+        renderApp();
+      }
     }
   });
 

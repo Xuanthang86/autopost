@@ -10,8 +10,10 @@ export function renderPostsManager({ defaultTab = 'all', navigate }) {
   const isDraftView = defaultTab === 'draft';
   root.appendChild(
     pageHeader({
-      title: isDraftView ? 'Bản nháp' : 'Bài viết đã đăng & lịch sử',
-      subtitle: 'Lọc theo trạng thái thực tế: bản nháp, chờ gửi, đã lên lịch trên Facebook, đã đăng, thất bại hoặc đã hủy.',
+      title: isDraftView ? 'Bản nháp' : 'Lịch sử đăng bài',
+      subtitle: isDraftView
+        ? 'Các bài viết nháp chờ duyệt trước khi xếp lịch hoặc gửi lên Facebook.'
+        : 'Quản lý toàn bộ bài đã đăng thành công, đã lên lịch trên Facebook, thất bại hoặc đã hủy.',
       actions: [
         el('button', {
           type: 'button',
@@ -108,7 +110,7 @@ export function renderPostsManager({ defaultTab = 'all', navigate }) {
               ]),
               el('td', { className: 'mono', text: String(p.fileIds?.length || 0) }),
               el('td', { className: 'mono', style: 'white-space:nowrap;' }, p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || '—'),
-              el('td', {}, el('span', { className: `status-text ${st.tone}`, text: st.label })),
+              el('td', {}, el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' })),
               el('td', {}, el('div', { className: 'table-actions' }, [
                 el('button', { type: 'button', className: 'btn btn-sm', text: 'Xem trước', onClick: () => previewPostModal(p) }),
                 st.key === 'failed'

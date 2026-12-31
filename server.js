@@ -41,7 +41,24 @@ app.use(
   })
 );
 
-app.get('/', (_req, res) => {
+const SPA_ROUTES = [
+  '/',
+  '/overview',
+  '/connect',
+  '/pages',
+  '/composer',
+  '/flowers',
+  '/ai',
+  '/media',
+  '/calendar',
+  '/published',
+  '/drafts',
+  '/activity',
+  '/settings',
+  '/guide',
+];
+
+app.get(SPA_ROUTES, (_req, res) => {
   res.sendFile(path.join(ROOT_DIR, 'index.html'));
 });
 

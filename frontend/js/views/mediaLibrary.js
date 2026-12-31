@@ -1,10 +1,12 @@
 import {
   state,
   addMediaFiles,
+  enhanceExistingMedia,
   updateMediaMeta,
   deleteMediaItem,
   getMediaObjectUrl,
   savePosts,
+  saveSettings,
   logActivity,
   emit,
 } from '../state.js';
@@ -21,6 +23,9 @@ export function renderMediaLibrary({ navigate }) {
     'aria-label': 'Nhóm tải lên',
   });
 
+  let enhanceBusy = false;
+  const unenhancedCount = state.media.filter((m) => !m.enhanced && String(m.type || '').toLowerCase() !== 'image/gif').length;
+
   const fileInput = el('input', {
     type: 'file',
     accept: 'image/jpeg,image/png,image/webp,image/gif',
@@ -29,25 +34,56 @@ export function renderMediaLibrary({ navigate }) {
     onChange: async (e) => {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
-      const { added, rejected } = await addMediaFiles(files, uploadGroupInp.value.trim() || 'Chung');
+      const shouldEnhance = state.settings.autoEnhanceImages !== false;
+      if (shouldEnhance) {
+        toast(`Đang xử lý & tăng chất lượng ${files.length} ảnh…`, 'info', 4000);
+      }
+      const { added, rejected, enhancedCount } = await addMediaFiles(files, uploadGroupInp.value.trim() || 'Chung', {
+        autoEnhance: shouldEnhance,
+      });
       if (rejected.length) {
         toast(
-          `Đã thêm ${added.length} ảnh. Từ chối ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason})`,
+          `Đã thêm ${added.length} ảnh${enhancedCount ? ` (tối ưu ${enhancedCount} ảnh)` : ''}. Từ chối ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason})`,
           'warn',
           7000
         );
       } else {
-        toast(`Đã tải lên ${added.length} ảnh vào Thư viện.`, 'ok');
+        toast(`Đã tải lên ${added.length} ảnh${enhancedCount ? ` và tự động tăng chất lượng ${enhancedCount} ảnh` : ''}.`, 'ok', 5500);
       }
       e.target.value = '';
+    },
+  });
+
+  const enhanceAllBtn = el('button', {
+    type: 'button',
+    className: 'btn',
+    disabled: enhanceBusy || !unenhancedCount,
+    text: unenhancedCount ? `Tăng chất lượng (${unenhancedCount})` : 'Tất cả ảnh đã tối ưu',
+    onClick: async () => {
+      if (enhanceBusy) return;
+      enhanceBusy = true;
+      enhanceAllBtn.disabled = true;
+      enhanceAllBtn.textContent = 'Đang xử lý…';
+      try {
+        const { updated } = await enhanceExistingMedia([], {
+          onProgress: (cur, total) => {
+            enhanceAllBtn.textContent = `Đang tối ưu ${cur}/${total}…`;
+          },
+        });
+        toast(updated ? `Đã tự động tăng chất lượng ${updated} ảnh trong Thư viện.` : 'Không có ảnh mới cần xử lý.', updated ? 'ok' : 'info', 5500);
+      } finally {
+        enhanceBusy = false;
+        emit('media');
+      }
     },
   });
 
   root.appendChild(
     pageHeader({
       title: 'Thư viện hình ảnh',
-      subtitle: 'Tải lên, kiểm tra định dạng/kích thước (tối đa 10 MB/ảnh), phân nhóm và gắn ảnh vào bài viết.',
+      subtitle: 'Tải ảnh hàng loạt — hệ thống tự động nâng độ nét, cân sáng & tối ưu chuẩn Facebook trước khi phân phối vào bài đăng.',
       actions: [
+        enhanceAllBtn,
         el('button', {
           type: 'button',
           className: 'btn',
@@ -121,6 +157,18 @@ export function renderMediaLibrary({ navigate }) {
             emit('media');
           },
         }),
+      ]),
+      el('label', { className: 'chk', style: 'margin-top:10px;' }, [
+        el('input', {
+          type: 'checkbox',
+          checked: state.settings.autoEnhanceImages !== false,
+          onChange: (e) => {
+            state.settings.autoEnhanceImages = e.target.checked;
+            saveSettings();
+            emit('media');
+          },
+        }),
+        'Tự động tăng chất lượng ảnh khi tải lên (cân sáng, tăng độ nét & chuẩn hóa kích thước Facebook)',
       ]),
     ])
   );
@@ -237,6 +285,12 @@ export function renderMediaLibrary({ navigate }) {
               el('span', { className: 'meta-sep', text: '·' }),
               el('span', { text: linkedCount ? `Đang gắn ${linkedCount} bài` : 'Chưa gắn bài' }),
             ]),
+            m.enhanced
+              ? el('div', {
+                  style: 'font-size:11px;color:var(--success);font-weight:500;',
+                  text: `Đã tối ưu${m.qualityNote ? ` · ${m.qualityNote}` : ''}`,
+                })
+              : null,
             el('div', { className: 'row', style: 'gap:6px;margin-top:4px;' }, [
               el('button', { type: 'button', className: 'btn btn-sm', text: 'Gắn bài', onClick: () => openAttachModal(m) }),
               el('button', { type: 'button', className: 'btn btn-sm', text: 'Đổi tên', onClick: () => openEditMetaModal(m) }),

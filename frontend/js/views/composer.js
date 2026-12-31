@@ -237,12 +237,31 @@ export function renderComposer({ navigate }) {
     ])
   );
 
-  // Zone 2: Posts Toolbar
+  // Zone 2: Posts Toolbar (exclude canceled, published, and already-submitted Meta scheduled posts)
   const query = state.composer.search.trim().toLowerCase();
+  const historyHiddenCount = state.posts.filter(
+    (p) => p.done || p.status === 'published' || p.status === 'scheduled_meta'
+  ).length;
   const visiblePosts = state.posts
     .map((p, idx) => ({ p, idx }))
-    .filter(({ p }) => p.status !== 'canceled')
+    .filter(({ p }) => p.status !== 'canceled' && !p.done && p.status !== 'published' && p.status !== 'scheduled_meta')
     .filter(({ p }) => (!query ? true : (p.text || '').toLowerCase().includes(query)));
+
+  if (historyHiddenCount > 0) {
+    root.appendChild(
+      el('div', { className: 'notice info row-between', style: 'margin-bottom:12px;gap:10px;align-items:center;' }, [
+        el('span', {
+          text: `Đã chuyển ${historyHiddenCount} bài đã đăng / đã lên lịch trên Facebook sang mục Lịch sử đăng bài để gọn danh sách soạn thảo.`,
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-sm',
+          text: 'Xem Lịch sử đăng bài',
+          onClick: () => navigate('published'),
+        }),
+      ])
+    );
+  }
 
   const toolbar = el('div', { className: 'filter-bar' }, [
     el('div', { className: 'filter-group' }, [
@@ -319,7 +338,7 @@ export function renderComposer({ navigate }) {
             el('strong', { className: 'mono', text: `Bài ${idx + 1}`, style: 'font-size:13px;' }),
             el('div', { className: 'post-excerpt', text: (p.text || '(Chưa có văn bản)').replace(/\s+/g, ' ') }),
             el('span', { className: 'mono compact-hide-md', text: p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || 'Chưa đặt giờ', style: 'font-size:12px;color:var(--ink-muted);' }),
-            el('span', { className: `status-text ${st.tone}`, text: st.label }),
+            el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
             el('div', { className: 'row', style: 'gap:6px;' }, [
               el('button', { type: 'button', className: 'btn btn-sm', text: 'Xem trước', onClick: () => previewPostModal(p) }),
               el('button', {
@@ -464,7 +483,7 @@ export function renderComposer({ navigate }) {
           el('div', { className: 'post-card-title' }, [
             el('span', { text: `Bài ${idx + 1}` }),
             el('span', { className: 'meta-sep', text: '·' }),
-            el('span', { className: `status-text ${st.tone}`, text: st.label }),
+            el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
             p.category ? el('span', { className: 'meta-sep', text: '·' }) : null,
             p.category ? el('span', { style: 'font-size:12px;color:var(--primary);font-weight:500;', text: p.category }) : null,
             p.fileIds.length ? el('span', { className: 'meta-sep', text: '·' }) : null,

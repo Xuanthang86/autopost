@@ -2,7 +2,9 @@ import {
   state,
   createPost,
   savePosts,
+  saveSettings,
   addMediaFiles,
+  enhanceExistingMedia,
   updateMediaMeta,
   deleteMediaItem,
   getMediaItem,
@@ -46,6 +48,7 @@ import {
 import {
   openOccupiedScheduleModal,
   resolveScheduleConflicts,
+  fitPostsIntoMeta29Days,
   describeSlotConflict,
 } from '../components/scheduleConflictModal.js';
 import { openSendConfirmation, previewPostModal, isPostEligibleToSend } from '../services/publishRunner.js';
@@ -274,6 +277,7 @@ export function renderFlowers({ navigate }) {
   );
 
   // Panel 2: Upload & Manage Category Media Pool
+  const unenhancedCatMedia = categoryMedia.filter((m) => !m.enhanced && String(m.type || '').toLowerCase() !== 'image/gif');
   const uploadPoolInput = el('input', {
     type: 'file',
     accept: 'image/jpeg,image/png,image/webp,image/gif',
@@ -282,13 +286,38 @@ export function renderFlowers({ navigate }) {
     onChange: async (e) => {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
-      const { added, rejected } = await addMediaFiles(files, activeCat);
+      const shouldEnhance = state.settings.autoEnhanceImages !== false;
+      if (shouldEnhance) {
+        toast(`Đang xử lý & tăng chất lượng ${files.length} ảnh…`, 'info', 4000);
+      }
+      const { added, rejected, enhancedCount } = await addMediaFiles(files, activeCat, { autoEnhance: shouldEnhance });
       if (rejected.length) {
-        toast(`Đã tải ${added.length} ảnh vào "${activeCat}". Bỏ qua ${rejected.length} tệp không hợp lệ.`, 'warn', 6500);
+        toast(`Đã tải ${added.length} ảnh${enhancedCount ? ` (tối ưu ${enhancedCount} ảnh)` : ''} vào "${activeCat}". Bỏ qua ${rejected.length} tệp không hợp lệ.`, 'warn', 6500);
       } else {
-        toast(`Đã tải ${added.length} ảnh vào danh mục "${activeCat}".`, 'ok');
+        toast(`Đã tải ${added.length} ảnh${enhancedCount ? ` và tự động tăng chất lượng ${enhancedCount} ảnh` : ''} vào danh mục "${activeCat}".`, 'ok', 5500);
       }
       e.target.value = '';
+    },
+  });
+
+  const enhanceCatBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-sm',
+    disabled: !unenhancedCatMedia.length,
+    text: unenhancedCatMedia.length ? `Tăng chất lượng (${unenhancedCatMedia.length})` : 'Ảnh đã tối ưu',
+    onClick: async () => {
+      enhanceCatBtn.disabled = true;
+      enhanceCatBtn.textContent = 'Đang xử lý…';
+      try {
+        const { updated } = await enhanceExistingMedia(unenhancedCatMedia.map((m) => m.id), {
+          onProgress: (cur, total) => {
+            enhanceCatBtn.textContent = `Đang tối ưu ${cur}/${total}…`;
+          },
+        });
+        toast(updated ? `Đã tăng chất lượng ${updated} ảnh trong danh mục "${activeCat}".` : 'Không có ảnh nào cần xử lý.', updated ? 'ok' : 'info', 5500);
+      } finally {
+        emit('flower');
+      }
     },
   });
 
@@ -383,9 +412,10 @@ export function renderFlowers({ navigate }) {
       el('div', { className: 'panel-head', style: 'margin-bottom:8px;' }, [
         el('div', {}, [
           el('h2', { className: 'panel-title', text: `2. Kho ảnh danh mục "${activeCat}" (${categoryMedia.length} ảnh)` }),
-          el('p', { className: 'panel-desc', text: 'Tải lên hàng loạt ảnh hoa (ví dụ 20 hoặc 50 ảnh). Ảnh được lưu trong trình duyệt (IndexedDB) và không bị mất khi tải lại trang.' }),
+          el('p', { className: 'panel-desc', text: 'Tải lên hàng loạt ảnh hoa (ví dụ 20 hoặc 50 ảnh). Hệ thống tự động nâng độ nét, cân sáng và tối ưu chuẩn Facebook trước khi phân phối vào bài đăng.' }),
         ]),
-        el('div', { className: 'row', style: 'gap:8px;' }, [
+        el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
+          enhanceCatBtn,
           el('button', { type: 'button', className: 'btn btn-sm', text: 'Lấy từ Thư viện ảnh', onClick: openPickLibraryMediaModal }),
           el('label', { className: 'btn btn-sm btn-primary', style: 'cursor:pointer;' }, [
             icon('upload', 14),
@@ -393,6 +423,18 @@ export function renderFlowers({ navigate }) {
             uploadPoolInput,
           ]),
         ]),
+      ]),
+      el('label', { className: 'chk', style: 'margin-bottom:8px;' }, [
+        el('input', {
+          type: 'checkbox',
+          checked: state.settings.autoEnhanceImages !== false,
+          onChange: (e) => {
+            state.settings.autoEnhanceImages = e.target.checked;
+            saveSettings();
+            emit('flower');
+          },
+        }),
+        'Tự động tăng chất lượng ảnh khi tải lên (nâng nét, cân sáng & tối ưu màu sắc)',
       ]),
       categoryMedia.length
         ? [
@@ -1172,45 +1214,60 @@ export function renderFlowers({ navigate }) {
           ]),
         ]),
 
-        el('div', {
-          className: `notice ${conflictCount > 0 ? 'warn' : 'info'}`,
-          style: 'margin-bottom:12px;font-size:13px;',
-          text: [
-            schedMode === 'consecutive'
-              ? `Dự kiến: ${fmtDMY(state.flower.scheduleStart)} → ${fmtDMY(effectiveEndDate)} (${schedDays > 0 ? `${schedDays} ngày × ${perDay} bài/ngày = ${capacitySlots} khung giờ` : `tự xếp đủ ${editablePosts.length} bài · ${perDay} bài/ngày`}).`
-              : `Chế độ nhiều ngày tùy chọn cho "${activeCat}": tự phân bổ lần lượt vào các mốc giờ bạn đã chọn.`,
-            otherOccupiedCount > 0 ? ` Đang có ${otherOccupiedCount} mốc giờ từ bài khác.` : '',
-            conflictCount > 0 ? ` Cảnh báo: phát hiện ${conflictCount} khung giờ đang bị trùng lặp!` : '',
-            ' (Lưu ý: Facebook nhận hẹn lịch trực tiếp tối đa ~29 ngày tới.)',
-          ].join(''),
-        }),
-
-        el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
-          el('button', {
-            type: 'button',
-            className: 'btn btn-primary',
-            text:
-              schedMode === 'custom_days'
-                ? `Xếp lịch theo ngày tùy chọn (${catCustomDays.length} ngày)`
-                : schedDays > 0
-                  ? `Tự động xếp lịch ${schedDays} ngày (${perDay} bài/ngày)`
-                  : `Tự động xếp lịch (${perDay} bài/ngày)`,
-            onClick: applyCategoryGoldenSchedule,
-          }),
-          el('button', {
-            type: 'button',
-            className: 'btn',
-            onClick: () => openOccupiedScheduleModal({ activeCategory: activeCat, postsPerDay: perDay, emitReason: 'flower' }),
-          }, [icon('calendar', 14), `Kiểm tra lịch đã có (${allConflicts.totalOccupiedSlots})`]),
-          conflictCount > 0
-            ? el('button', {
+        (() => {
+          const over29Count = state.posts.filter(
+            (p) => !p.done && !p.now && !p.ref && p.status !== 'canceled' && p.time && getPostStatusMeta(p).code === 'over_29_days'
+          ).length;
+          return [
+            el('div', {
+              className: `notice ${conflictCount > 0 || over29Count > 0 ? 'warn' : 'info'}`,
+              style: 'margin-bottom:12px;font-size:13px;',
+              text: [
+                schedMode === 'consecutive'
+                  ? `Dự kiến: ${fmtDMY(state.flower.scheduleStart)} → ${fmtDMY(effectiveEndDate)} (${schedDays > 0 ? `${schedDays} ngày × ${perDay} bài/ngày = ${capacitySlots} khung giờ` : `tự xếp đủ ${editablePosts.length} bài · ${perDay} bài/ngày`}).`
+                  : `Chế độ nhiều ngày tùy chọn cho "${activeCat}": tự phân bổ lần lượt vào các mốc giờ bạn đã chọn.`,
+                otherOccupiedCount > 0 ? ` Đang có ${otherOccupiedCount} mốc giờ từ bài khác.` : '',
+                conflictCount > 0 ? ` Cảnh báo: phát hiện ${conflictCount} khung giờ đang bị trùng lặp!` : '',
+                over29Count > 0 ? ` Có ${over29Count} bài vượt giới hạn hẹn lịch 29 ngày của Facebook.` : '',
+                ' (Facebook chỉ nhận hẹn lịch trực tiếp tối đa ~29 ngày tới.)',
+              ].join(''),
+            }),
+            el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
+              el('button', {
                 type: 'button',
-                className: 'btn btn-sm',
-                text: `Tự động gỡ ${conflictCount} giờ trùng`,
-                onClick: () => resolveScheduleConflicts({ category: '', postsPerDay: perDay, emitReason: 'flower' }),
-              })
-            : null,
-        ]),
+                className: 'btn btn-primary',
+                text:
+                  schedMode === 'custom_days'
+                    ? `Xếp lịch theo ngày tùy chọn (${catCustomDays.length} ngày)`
+                    : schedDays > 0
+                      ? `Tự động xếp lịch ${schedDays} ngày (${perDay} bài/ngày)`
+                      : `Tự động xếp lịch (${perDay} bài/ngày)`,
+                onClick: applyCategoryGoldenSchedule,
+              }),
+              el('button', {
+                type: 'button',
+                className: 'btn',
+                onClick: () => openOccupiedScheduleModal({ activeCategory: activeCat, postsPerDay: perDay, emitReason: 'flower' }),
+              }, [icon('calendar', 14), `Kiểm tra lịch đã có (${allConflicts.totalOccupiedSlots})`]),
+              conflictCount > 0
+                ? el('button', {
+                    type: 'button',
+                    className: 'btn btn-sm',
+                    text: `Tự động gỡ ${conflictCount} giờ trùng`,
+                    onClick: () => resolveScheduleConflicts({ category: '', postsPerDay: perDay, emitReason: 'flower' }),
+                  })
+                : null,
+              over29Count > 0
+                ? el('button', {
+                    type: 'button',
+                    className: 'btn btn-sm',
+                    text: `Xếp gọn ${over29Count} bài trong 29 ngày`,
+                    onClick: () => fitPostsIntoMeta29Days({ emitReason: 'flower' }),
+                  })
+                : null,
+            ]),
+          ];
+        })(),
       ]),
     ])
   );
@@ -1421,7 +1478,7 @@ export function renderFlowers({ navigate }) {
               ? el('span', { style: 'font-size:12px;color:var(--ink-muted);font-weight:500;', text: SLOT_LABELS[p.sourceSlot] })
               : null,
             el('span', { className: 'meta-sep', text: '·' }),
-            el('span', { className: `status-text ${st.tone}`, text: st.label }),
+            el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
             el('span', { className: 'meta-sep', text: '·' }),
             el('span', { className: 'mono', text: `${p.fileIds.length} ảnh`, style: 'font-size:12px;color:var(--ink-muted);' }),
             p.sourceDate
