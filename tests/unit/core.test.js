@@ -637,7 +637,7 @@ test('inferImageMime, needsFanpageConversion, and getFanpageOutputFormat normali
   assert.deepEqual(getFanpageOutputFormat({ inputMime: 'image/gif', hasAlpha: true }), { type: 'image/gif', ext: 'gif' });
 });
 
-test('blockSensitiveFiles blocks _redirects and _headers', () => {
+test('blockSensitiveFiles blocks _redirects, _headers, wrangler.jsonc, and .assetsignore', () => {
   const check = (path) => {
     let status = 200;
     let passed = false;
@@ -650,6 +650,8 @@ test('blockSensitiveFiles blocks _redirects and _headers', () => {
   };
   assert.equal(check('/_redirects').status, 404);
   assert.equal(check('/_headers').status, 404);
+  assert.equal(check('/wrangler.jsonc').status, 404);
+  assert.equal(check('/.assetsignore').status, 404);
   assert.equal(check('/composer').passed, true);
 });
 
