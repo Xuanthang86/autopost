@@ -67,6 +67,7 @@ export function renderOverview({ navigate }) {
       ]),
       el('div', { className: 'row' }, [
         el('button', { type: 'button', className: 'btn', onClick: () => navigate('composer') }, [icon('edit', 15), 'Soạn & tách bài hàng loạt']),
+        el('button', { type: 'button', className: 'btn', onClick: () => navigate('flowers') }, [icon('flower', 15), 'Đăng theo danh mục hoa']),
         el('button', { type: 'button', className: 'btn', onClick: () => navigate('ai') }, [icon('spark', 15), 'Biên tập bằng AI']),
         el('button', { type: 'button', className: 'btn', onClick: () => navigate('calendar') }, [icon('calendar', 15), 'Lên lịch đăng bài']),
         el('button', { type: 'button', className: 'btn', onClick: () => navigate('media') }, [icon('image', 15), 'Quản lý thư viện ảnh']),

@@ -30,10 +30,10 @@ export function renderGuide({ navigate }) {
       'Đi tới Soạn thảo bài viết',
     ],
     [
-      'Bước 3. Ghép ảnh hàng loạt',
-      'Đặt tên ảnh có số thứ tự đầu tiên như 1_a.jpg, 1_b.jpg, 2_sp.png. Tải lên ở màn Soạn thảo hoặc Thư viện hình ảnh. Mọi ảnh chưa khớp số thứ tự sẽ được thông báo để bạn gắn thủ công.',
-      'media',
-      'Mở Thư viện hình ảnh',
+      'Bước 3. Ghép ảnh hàng loạt & Đăng theo danh mục hoa',
+      'Đặt tên ảnh có số thứ tự đầu tiên như 1_a.jpg, 2_sp.png để ghép theo số bài. Hoặc vào mục Danh mục hoa để tải kho ảnh (ví dụ 20–50 ảnh) và file .docx/.txt chứa 60 bài: hệ thống tự tách bài, tự phân bổ 3–4 ảnh/bài không trùng nhau trong cùng 1 bài và xếp lịch giờ vàng 1 hoặc 2 bài/ngày.',
+      'flowers',
+      'Mở Danh mục hoa',
     ],
     [
       'Bước 4. Biên tập nâng cao bằng AI',

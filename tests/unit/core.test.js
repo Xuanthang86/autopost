@@ -113,3 +113,167 @@ test('blockSensitiveFiles blocks backend, tests, env, and traversal paths', () =
   assert.equal(check('/index.html').passed, true);
   assert.equal(check('/frontend/js/app.js').passed, true);
 });
+
+import {
+  distributeMediaToPosts,
+  parseStructuredPosts,
+  computeGoldenSchedule,
+} from '../../frontend/js/utils.js';
+
+test('distributeMediaToPosts distributes 3-4 distinct images per post from 50-image pool and supports poolLimit', () => {
+  const mediaIds = Array.from({ length: 50 }, (_, i) => `img_${i + 1}`);
+  const full = distributeMediaToPosts({
+    mediaIds,
+    postCount: 20,
+    minPerPost: 3,
+    maxPerPost: 4,
+    poolLimit: 0,
+    cycle: true,
+    shuffle: true,
+    rng: (() => {
+      let seed = 42;
+      return () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+    })(),
+  });
+  assert.equal(full.assignments.length, 20);
+  assert.equal(full.poolUsedCount, 50);
+  assert.equal(full.exhaustedPosts, 0);
+  for (const list of full.assignments) {
+    assert.ok(list.length >= 3 && list.length <= 4);
+    assert.equal(new Set(list).size, list.length);
+  }
+  assert.equal(full.uniqueUsedCount, 50);
+
+  const limited = distributeMediaToPosts({
+    mediaIds,
+    postCount: 20,
+    minPerPost: 3,
+    maxPerPost: 4,
+    poolLimit: 20,
+    cycle: true,
+    shuffle: false,
+  });
+  assert.equal(limited.poolUsedCount, 20);
+  assert.ok(limited.uniqueUsedCount <= 20);
+
+  const noCycle = distributeMediaToPosts({
+    mediaIds: mediaIds.slice(0, 10),
+    postCount: 5,
+    minPerPost: 3,
+    maxPerPost: 3,
+    cycle: false,
+    shuffle: false,
+  });
+  assert.equal(noCycle.assignments[0].length, 3);
+  assert.equal(noCycle.assignments[1].length, 3);
+  assert.equal(noCycle.assignments[2].length, 3);
+  assert.equal(noCycle.assignments[3].length, 1);
+  assert.equal(noCycle.assignments[4].length, 0);
+  assert.ok(noCycle.exhaustedPosts > 0);
+});
+
+test('parseStructuredPosts skips preamble and splits 60 T Flora posts cleanly', () => {
+  const blocks = Array.from({ length: 60 }, (_, idx) => {
+    const n = String(idx + 1).padStart(2, '0');
+    const day = String(Math.floor(idx / 2) + 1).padStart(2, '0');
+    const slotLabel = idx % 2 === 0 ? 'Bài sáng' : 'Bài tối';
+    return [
+      `BÀI ${n} | NGÀY ${day}/01/2027 | ${slotLabel}`,
+      '',
+      `MỞ ĐẦU NĂM MỚI BẰNG MỘT BÓ HOA TƯƠI #${n}`,
+      '',
+      'Sản phẩm: Hoa tươi tổng hợp | Đối tượng/dịp: Chúc mừng năm mới, tặng người thân và bạn bè',
+      '',
+      `Nội dung bài ${n} dành cho khách hàng T Flora.`,
+      '',
+      '#TFlora #HoaTuoi #QuaTangYNgia #Danang',
+      '',
+      'Độ dài nội dung: 396 từ, không tính hashtag.',
+    ].join('\n');
+  });
+
+  const doc = [
+    '60 BÀI ĐĂNG FANPAGE T FLORA',
+    'Lịch nội dung 30 ngày | 01/01/2027 - 30/01/2027',
+    'Mỗi ngày gồm 02 bài. Nội dung được phân loại theo sản phẩm: hoa tươi, giỏ quà trái cây.',
+    '',
+    ...blocks,
+  ].join('\n\n');
+
+  const parsed = parseStructuredPosts(doc, { stripInternalMeta: true });
+  assert.equal(parsed.length, 60);
+  assert.equal(parsed[0].index, 1);
+  assert.equal(parsed[0].date, '2027-01-01');
+  assert.equal(parsed[0].slot, 'morning');
+  assert.equal(parsed[0].productHint, 'Hoa tươi tổng hợp');
+  assert.doesNotMatch(parsed[0].text, /60 BÀI ĐĂNG FANPAGE/);
+  assert.doesNotMatch(parsed[0].text, /Sản phẩm:/);
+  assert.doesNotMatch(parsed[0].text, /Độ dài nội dung:/);
+  assert.match(parsed[0].text, /#TFlora #HoaTuoi/);
+  assert.equal(parsed[1].date, '2027-01-01');
+  assert.equal(parsed[1].slot, 'evening');
+  assert.equal(parsed[59].date, '2027-01-30');
+  assert.equal(parsed[59].slot, 'evening');
+
+  // Multi-line header variant ("BÀI 01" on its own line, "NGÀY ..." on next line)
+  const multiLine = parseStructuredPosts(
+    'BÀI 01\nNGÀY 05/01/2027 | Bài sáng\nTiêu đề hoa\nNội dung\n\nBÀI 02\nNGÀY 05/01/2027 | Bài tối\nTiêu đề 2\nNội dung 2'
+  );
+  assert.equal(multiLine.length, 2);
+  assert.equal(multiLine[0].date, '2027-01-05');
+  assert.equal(multiLine[0].slot, 'morning');
+  assert.equal(multiLine[1].slot, 'evening');
+});
+
+test('computeGoldenSchedule handles 1/day, 2/day, and respectFileDates', () => {
+  const posts = [
+    { sourceDate: '2027-01-01', sourceSlot: 'morning' },
+    { sourceDate: '2027-01-01', sourceSlot: 'evening' },
+    { sourceDate: '2027-01-02', sourceSlot: 'morning' },
+    { sourceDate: '2027-01-02', sourceSlot: 'evening' },
+  ];
+  const minMs = new Date(2026, 11, 1, 0, 0, 0).getTime();
+
+  const onePerDay = computeGoldenSchedule({
+    posts,
+    startDate: '2027-01-10',
+    postsPerDay: 1,
+    respectFileDates: false,
+    minMs,
+  });
+  assert.equal(onePerDay.length, 4);
+  assert.equal(onePerDay[0].date, '2027-01-10');
+  assert.equal(onePerDay[1].date, '2027-01-11');
+  assert.equal(onePerDay[2].date, '2027-01-12');
+  assert.equal(onePerDay[3].date, '2027-01-13');
+
+  const twoPerDay = computeGoldenSchedule({
+    posts,
+    startDate: '2027-01-10',
+    postsPerDay: 2,
+    respectFileDates: false,
+    minMs,
+  });
+  assert.equal(twoPerDay[0].date, '2027-01-10');
+  assert.equal(twoPerDay[1].date, '2027-01-10');
+  assert.notEqual(twoPerDay[0].hour, twoPerDay[1].hour);
+  assert.equal(twoPerDay[2].date, '2027-01-11');
+  assert.equal(twoPerDay[3].date, '2027-01-11');
+
+  const fromFile = computeGoldenSchedule({
+    posts,
+    startDate: '2027-01-10',
+    postsPerDay: 2,
+    respectFileDates: true,
+    minMs,
+  });
+  assert.equal(fromFile[0].date, '2027-01-01');
+  assert.equal(fromFile[0].usedFileDate, true);
+  assert.equal(fromFile[1].date, '2027-01-01');
+  assert.equal(fromFile[2].date, '2027-01-02');
+  assert.ok(fromFile[0].hour < '12:00');
+  assert.ok(fromFile[1].hour >= '19:00');
+});

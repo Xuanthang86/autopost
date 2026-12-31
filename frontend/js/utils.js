@@ -2,6 +2,14 @@
 
 export const AUTO_GOLDEN = ['08:00', '11:30', '19:30', '20:00', '09:00', '17:30', '21:00'];
 export const ALL_GOLDEN_SORTED = ['07:30', '08:00', '09:00', '11:30', '12:00', '17:30', '19:30', '20:00', '21:00'];
+export const GOLDEN_SLOTS_2 = [
+  ['08:00', '19:30'],
+  ['08:30', '20:00'],
+  ['09:00', '19:30'],
+  ['07:30', '20:30'],
+  ['11:30', '20:00'],
+  ['08:00', '17:30'],
+];
 
 export const HOUR_PRESETS = [
   ['Sáng & Tối', '08:00, 19:30'],
@@ -34,6 +42,17 @@ export const OCCASION_GROUPS = [
       'Giáng sinh (24-25/12)',
     ],
   ],
+];
+
+export const DEFAULT_FLOWER_CATEGORIES = [
+  'Hoa bó',
+  'Hoa giỏ',
+  'Hoa khai trương',
+  'Hoa sinh nhật',
+  'Hoa lan hồ điệp',
+  'Hoa cưới',
+  'Hoa chia buồn',
+  'Hoa lễ & sự kiện',
 ];
 
 export const AI_LABELS = {
@@ -146,10 +165,105 @@ export function extractPostIndexFromFilename(name) {
   return Number.isFinite(idx) && idx > 0 ? idx : null;
 }
 
+function shuffleArray(arr, rng = Math.random) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 /**
- * Splits bulk pasted text into individual posts using Vietnamese headings or "---" dividers.
+ * Automatically distributes a pool of media IDs across N posts with min..max images per post.
+ * Guarantees no duplicate image inside the same post. Supports optional pool limit, cycling/reuse,
+ * and random shuffling.
  */
-export function splitBulkPosts(raw) {
+export function distributeMediaToPosts({
+  mediaIds = [],
+  postCount = 0,
+  minPerPost = 3,
+  maxPerPost = 4,
+  poolLimit = 0,
+  cycle = true,
+  shuffle = true,
+  rng = Math.random,
+} = {}) {
+  const uniqueIds = [...new Set((mediaIds || []).filter((id) => typeof id === 'string' && id.trim()))];
+  const nPosts = Math.max(0, Number.parseInt(postCount, 10) || 0);
+  if (!uniqueIds.length || !nPosts) {
+    return {
+      assignments: Array.from({ length: nPosts }, () => []),
+      poolUsedCount: 0,
+      totalSlots: 0,
+      uniqueUsedCount: 0,
+      exhaustedPosts: nPosts,
+    };
+  }
+
+  const min = Math.max(1, Number.parseInt(minPerPost, 10) || 1);
+  const max = Math.max(min, Number.parseInt(maxPerPost, 10) || min);
+  const limit = Number.parseInt(poolLimit, 10) || 0;
+
+  let pool = shuffle ? shuffleArray(uniqueIds, rng) : [...uniqueIds];
+  if (limit > 0 && limit < pool.length) {
+    pool = pool.slice(0, limit);
+  }
+
+  let bag = shuffle ? shuffleArray(pool, rng) : [...pool];
+  const usedUnique = new Set();
+  const assignments = [];
+  let totalSlots = 0;
+  let exhaustedPosts = 0;
+
+  for (let i = 0; i < nPosts; i++) {
+    const rawTarget = min === max ? min : min + Math.floor(rng() * (max - min + 1));
+    const target = Math.min(rawTarget, pool.length);
+    const picked = [];
+    const pickedSet = new Set();
+
+    while (picked.length < target) {
+      if (!bag.length) {
+        if (!cycle) break;
+        const fresh = shuffle ? shuffleArray(pool, rng) : [...pool];
+        // Put items not already in this post at the front so we draw distinct images first.
+        const notInPost = fresh.filter((id) => !pickedSet.has(id));
+        const inPost = fresh.filter((id) => pickedSet.has(id));
+        bag = [...notInPost, ...inPost];
+      }
+
+      const nextIdx = bag.findIndex((id) => !pickedSet.has(id));
+      if (nextIdx === -1) {
+        if (!cycle) break;
+        // All remaining items in bag are already in this post; stop if we've reached pool size.
+        break;
+      }
+      const [chosen] = bag.splice(nextIdx, 1);
+      picked.push(chosen);
+      pickedSet.add(chosen);
+      usedUnique.add(chosen);
+    }
+
+    if (picked.length === 0) exhaustedPosts++;
+    totalSlots += picked.length;
+    assignments.push(picked);
+  }
+
+  return {
+    assignments,
+    poolUsedCount: pool.length,
+    totalSlots,
+    uniqueUsedCount: usedUnique.size,
+    exhaustedPosts,
+  };
+}
+
+/**
+ * Parses a structured Vietnamese post document (e.g. DOCX/TXT with 60 posts like
+ * "BÀI 01 | NGÀY 01/01/2027 | Bài sáng"), skips cover/intro preamble, extracts
+ * optional date/slot/product hints, and optionally strips internal notes.
+ */
+export function parseStructuredPosts(raw, { stripInternalMeta = true } = {}) {
   const s = String(raw || '')
     .normalize('NFC')
     .replace(/\r\n?/g, '\n')
@@ -162,31 +276,219 @@ export function splitBulkPosts(raw) {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-  const splitByHead = (re) => {
-    const hits = [...s.matchAll(re)];
-    if (!hits.length) return null;
-    const out = [];
-    if (hits[0].index > 0) out.push(s.slice(0, hits[0].index));
-    hits.forEach((m, i) => {
-      const from = m.index + m[0].length;
-      const to = i + 1 < hits.length ? hits[i + 1].index : s.length;
-      out.push(s.slice(from, to));
-    });
-    return out.map(cleanEdge).filter(Boolean);
+  const extractMetaFromLine = (line) => {
+    const rest = String(line || '').trim();
+    const dateMatch = rest.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+    let date = '';
+    if (dateMatch) {
+      const dd = pad2(Number(dateMatch[1]));
+      const mm = pad2(Number(dateMatch[2]));
+      const yyyy = dateMatch[3];
+      date = `${yyyy}-${mm}-${dd}`;
+    }
+    let slot = '';
+    if (/\b(?:bài\s+)?sáng\b/i.test(rest)) slot = 'morning';
+    else if (/\b(?:bài\s+)?trưa\b/i.test(rest)) slot = 'noon';
+    else if (/\b(?:bài\s+)?chiều\b/i.test(rest)) slot = 'afternoon';
+    else if (/\b(?:bài\s+)?(?:tối|đêm)\b/i.test(rest)) slot = 'evening';
+
+    const looksMeta =
+      !rest ||
+      /^[\s|:.,\-–—\]]+$/.test(rest) ||
+      /\bng[àa]y\s+\d{1,2}\/\d{1,2}\/\d{4}\b/i.test(rest) ||
+      /^\|\s*/.test(rest) ||
+      /^[-–—|•·\s]*(?:bài\s+)?(?:sáng|trưa|chiều|tối|đêm)\b/i.test(rest) ||
+      /^(?:chủ[ \t]+đề|dịp|ng[àa]y)\b/i.test(rest);
+
+    return { date, slot, looksMeta };
   };
 
-  const strictRe =
-    /^[ \t]*(?:[*_#>\-•📌👉🔹🔸✅▪▫]+[ \t]*)?bài(?:[ \t]+(?:viết|đăng))?(?:[ \t]+số)?[ \t]*\d+[ \t]*[*_]*(?:[:.),\-–—|\]]+[*_]*[ \t]*|[ \t]*$|[ \t]+(?:ngày|chủ[ \t]+đề|mẫu)\b)/gim;
-  const strict = splitByHead(strictRe);
-  if (strict && strict.length > 1) return strict;
+  const cleanBody = (rawBody) => {
+    let body = cleanEdge(rawBody);
+    let productHint = '';
+    const prodMatch = body.match(/^[ \t]*[*_]*Sản\s*phẩm\s*:\s*([^|\n*_]+)/im);
+    if (prodMatch) productHint = prodMatch[1].trim();
 
-  const looseRe =
-    /^[ \t]*(?:[*_#>\-•📌👉🔹🔸✅▪▫]+[ \t]*)?bài(?:[ \t]+(?:viết|đăng))?(?:[ \t]+số)?[ \t]*\d+[ \t]*[*_]*(?:[:.),\-–—|\]]+[*_]*[ \t]*|[ \t]+|[ \t]*$)/gim;
-  if ([...s.matchAll(looseRe)].length >= 2) return splitByHead(looseRe);
-  if (strict && strict.length === 1) return strict;
+    if (stripInternalMeta) {
+      body = body
+        .replace(/^[ \t]*[*_]*Sản\s*phẩm\s*:[^|\n]*\|[^\n]*(?:Đối\s*tượng|Dịp|Mục\s*tiêu|Ghi\s*chú)[^\n]*(?:\n|$)/gim, '')
+        .replace(/^[ \t]*[*_]*Độ\s*dài(?:\s+nội\s+dung)?\s*:[^\n]*(?:\n|$)/gim, '');
+    }
+    body = cleanEdge(body);
+    return { text: body, productHint };
+  };
+
+  const buildFromHits = (hits) => {
+    const out = [];
+    const firstNum = Number.parseInt(hits[0]?.[1] || '0', 10) || 0;
+    const preamble = cleanEdge(s.slice(0, hits[0].index));
+    const preambleLooksDocHeader =
+      /\d+\s*bài\s*(?:đăng|viết)/i.test(preamble) ||
+      /lịch\s+nội\s+dung/i.test(preamble) ||
+      /mỗi\s+ngày\s+gồm/i.test(preamble) ||
+      /tổng\s+hợp\s+bài/i.test(preamble) ||
+      (firstNum === 1 && hits.length >= 2);
+
+    if (preamble && !preambleLooksDocHeader) {
+      const cleaned = cleanBody(preamble);
+      if (cleaned.text) out.push({ index: 0, text: cleaned.text, date: '', slot: '', productHint: cleaned.productHint });
+    }
+
+    hits.forEach((m, i) => {
+      const postNum = Number.parseInt(m[1], 10) || i + 1;
+      const lineEnd = s.indexOf('\n', m.index);
+      const nextHitIdx = i + 1 < hits.length ? hits[i + 1].index : s.length;
+      const headerTailEnd = lineEnd === -1 || lineEnd > nextHitIdx ? nextHitIdx : lineEnd;
+      const headerTail = s.slice(m.index + m[0].length, headerTailEnd);
+      const meta = extractMetaFromLine(headerTail);
+
+      const bodyStart = meta.looksMeta ? headerTailEnd : m.index + m[0].length;
+      let rawBody = s.slice(bodyStart, nextHitIdx);
+      let date = meta.date;
+      let slot = meta.slot;
+
+      if (!date && meta.looksMeta) {
+        const leadingMatch = rawBody.match(/^[ \t\n]*([^\n]+)(\n|$)/);
+        if (leadingMatch && /\bng[àa]y\s+\d{1,2}\/\d{1,2}\/\d{4}\b/i.test(leadingMatch[1])) {
+          const nextMeta = extractMetaFromLine(leadingMatch[1]);
+          if (nextMeta.date) {
+            date = nextMeta.date;
+            if (!slot && nextMeta.slot) slot = nextMeta.slot;
+            rawBody = rawBody.slice(leadingMatch[0].length);
+          }
+        }
+      }
+
+      const cleaned = cleanBody(rawBody);
+      if (cleaned.text) {
+        out.push({
+          index: postNum,
+          text: cleaned.text,
+          date,
+          slot,
+          productHint: cleaned.productHint,
+        });
+      }
+    });
+    return out;
+  };
+
+  const strictPrefixRe =
+    /^[ \t]*(?:[*_#>\-•📌👉🔹🔸✅▪▫]+[ \t]*)?bài(?:[ \t]+(?:viết|đăng))?(?:[ \t]+số)?[ \t]*(\d+)[ \t]*[*_]*(?:[:.),\-–—|\]]+[*_]*[ \t]*|(?=[ \t]*(?:$|\n|[ \t]+(?:ngày|chủ[ \t]+đề|mẫu)\b)))/gim;
+  const strictHits = [...s.matchAll(strictPrefixRe)];
+  if (strictHits.length > 1) return buildFromHits(strictHits);
+
+  const loosePrefixRe =
+    /^[ \t]*(?:[*_#>\-•📌👉🔹🔸✅▪▫]+[ \t]*)?bài(?:[ \t]+(?:viết|đăng))?(?:[ \t]+số)?[ \t]*(\d+)[ \t]*[*_]*(?:[:.),\-–—|\]]+[*_]*[ \t]*|[ \t]+|(?=[ \t]*(?:$|\n)))/gim;
+  const looseHits = [...s.matchAll(loosePrefixRe)];
+  if (looseHits.length >= 2) return buildFromHits(looseHits);
+  if (strictHits.length === 1) return buildFromHits(strictHits);
 
   const parts = /^[ \t]*-{3,}[ \t]*$/m.test(s) ? s.split(/^[ \t]*-{3,}[ \t]*$/m) : [s];
-  return parts.map((x) => x.trim()).filter(Boolean);
+  return parts
+    .map((x, idx) => {
+      const cleaned = cleanBody(x);
+      return cleaned.text ? { index: idx + 1, text: cleaned.text, date: '', slot: '', productHint: cleaned.productHint } : null;
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Splits bulk pasted text into individual posts using Vietnamese headings or "---" dividers.
+ */
+export function splitBulkPosts(raw) {
+  return parseStructuredPosts(raw).map((p) => p.text);
+}
+
+const SLOT_DEFAULT_HOURS = {
+  morning: ['08:00', '08:30', '09:00'],
+  noon: ['11:30', '12:00'],
+  afternoon: ['17:30', '17:00'],
+  evening: ['19:30', '20:00', '20:30'],
+};
+
+/**
+ * Computes golden-hour schedule timestamps for posts with either 1 or 2 posts per day.
+ * When respectFileDates is true, posts with sourceDate keep their document date and pick
+ * a golden hour matching their slot hint (morning/noon/afternoon/evening).
+ */
+export function computeGoldenSchedule({
+  posts = [],
+  startDate = '',
+  postsPerDay = 1,
+  respectFileDates = false,
+  minMs = Date.now() + 15 * 60_000,
+} = {}) {
+  const perDay = Number(postsPerDay) === 2 ? 2 : 1;
+  const baseDateStr = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : fmtDate(new Date());
+  const [y, m, d0] = baseDateStr.split('-').map(Number);
+  const results = [];
+  let dayOffset = 0;
+  let seqIdx = 0;
+  const slotCounter = {};
+
+  for (let i = 0; i < posts.length; i++) {
+    const p = posts[i] || {};
+    if (respectFileDates && p.sourceDate && /^\d{4}-\d{2}-\d{2}$/.test(p.sourceDate)) {
+      const slotKey = SLOT_DEFAULT_HOURS[p.sourceSlot]
+        ? p.sourceSlot
+        : perDay === 2
+          ? i % 2 === 0
+            ? 'morning'
+            : 'evening'
+          : 'morning';
+      const usedKey = `${p.sourceDate}:${slotKey}`;
+      const usedCount = slotCounter[usedKey] || 0;
+      slotCounter[usedKey] = usedCount + 1;
+      const choices = SLOT_DEFAULT_HOURS[slotKey];
+      const hour = choices[usedCount % choices.length];
+      results.push({ time: `${p.sourceDate}T${hour}`, date: p.sourceDate, hour, usedFileDate: true });
+      continue;
+    }
+
+    let assigned = null;
+    let guard = 0;
+    while (!assigned && guard++ < 1000) {
+      const day = new Date(y, m - 1, d0 + dayOffset);
+      const iso = fmtDate(day);
+      if (perDay === 1) {
+        const preferred = AUTO_GOLDEN[seqIdx % AUTO_GOLDEN.length];
+        let hour = parseLocalDateTime(`${iso}T${preferred}`) > minMs ? preferred : '';
+        if (!hour) hour = ALL_GOLDEN_SORTED.find((h) => parseLocalDateTime(`${iso}T${h}`) > minMs) || '';
+        if (hour) {
+          assigned = { time: `${iso}T${hour}`, date: iso, hour, usedFileDate: false };
+          seqIdx++;
+        }
+        dayOffset++;
+      } else {
+        const pair = GOLDEN_SLOTS_2[Math.floor(seqIdx / 2) % GOLDEN_SLOTS_2.length];
+        const hour = pair[seqIdx % 2];
+        const dt = parseLocalDateTime(`${iso}T${hour}`);
+        if (dt && dt > minMs) {
+          assigned = { time: `${iso}T${hour}`, date: iso, hour, usedFileDate: false };
+          seqIdx++;
+          if (seqIdx % 2 === 0) dayOffset++;
+        } else {
+          // Try the other slot of the pair or advance to the next day
+          if (seqIdx % 2 === 0) {
+            const altDt = parseLocalDateTime(`${iso}T${pair[1]}`);
+            if (altDt && altDt > minMs) {
+              assigned = { time: `${iso}T${pair[1]}`, date: iso, hour: pair[1], usedFileDate: false };
+              seqIdx += 2;
+              dayOffset++;
+            } else {
+              dayOffset++;
+            }
+          } else {
+            seqIdx++;
+            dayOffset++;
+          }
+        }
+      }
+    }
+    results.push(assigned || { time: '', date: '', hour: '', usedFileDate: false });
+  }
+  return results;
 }
 
 /**
@@ -389,6 +691,15 @@ export function icon(name, size = 16) {
     download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
     upload: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M17 8l-5-5-5 5', 'M12 3v12'],
     refresh: ['M21 12a9 9 0 1 1-2.64-6.36L21 8', 'M21 3v5h-5'],
+    flower: [
+      'M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+      'M12 9.5C12 6.5 14 4 12 4s0 2.5 0 5.5',
+      'M12 14.5c0 3 2 5.5 0 5.5s0-2.5 0-5.5',
+      'M12 9.5C9.5 6.8 9 3.5 12 2.5c3 1 2.5 4.3 0 7z',
+      'M14.5 12c2.7-2.5 6-3 7 0-1 3-4.3 2.5-7 0z',
+      'M12 14.5c2.5 2.7 3 6 0 7-3-1-2.5-4.3 0-7z',
+      'M9.5 12c-2.7 2.5-6 3-7 0 1-3 4.3-2.5 7 0z',
+    ],
   };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', String(size));

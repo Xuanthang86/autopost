@@ -46,9 +46,10 @@
 }
 
 .brand-link img {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  height: 40px;
+  width: auto;
+  max-height: calc(var(--topbar-h) - 12px);
+  border-radius: 0;
   object-fit: contain;
   display: block;
 }
@@ -188,12 +189,12 @@
 .topbar-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   color: var(--header-ink);
   text-decoration: none;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 18px;
+  font-size: 20px;
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
@@ -204,11 +205,13 @@
 }
 
 .topbar-brand img {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  height: 48px;
+  width: auto;
+  max-height: calc(var(--topbar-h) - 10px);
+  border-radius: 0;
   object-fit: contain;
   display: block;
+  flex-shrink: 0;
 }
 
 .menu-toggle {
@@ -485,7 +488,7 @@
 
 @media (max-width: 640px) {
   .topbar {
-    height: 56px;
+    height: 60px;
     padding: 0 12px;
     gap: 8px;
   }
@@ -495,13 +498,14 @@
   }
 
   .topbar-brand {
-    font-size: 16.5px;
+    font-size: 18px;
     gap: 8px;
   }
 
   .topbar-brand img {
-    width: 28px;
-    height: 28px;
+    height: 38px;
+    width: auto;
+    max-height: 46px;
   }
 
   .topbar-right {

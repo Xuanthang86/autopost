@@ -10,7 +10,7 @@ import {
 } from '../state.js';
 import {
   el,
-  splitBulkPosts,
+  parseStructuredPosts,
   extractPostIndexFromFilename,
   fmtDateTimeVN,
   getPostStatusMeta,
@@ -40,6 +40,11 @@ export function renderComposer({ navigate }) {
       title: 'Soạn thảo bài viết',
       subtitle: 'Tạo, tách hàng loạt từ văn bản/DOCX/TXT, gắn ảnh tự động theo số thứ tự và gửi lên Facebook.',
       actions: [
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          onClick: () => navigate('flowers'),
+        }, [icon('flower', 15), 'Danh mục hoa']),
         el('button', {
           type: 'button',
           className: 'btn',
@@ -73,7 +78,7 @@ export function renderComposer({ navigate }) {
 
   const docInput = el('input', {
     type: 'file',
-    accept: '.docx,.txt',
+    accept: '.docx,.txt,.md',
     onChange: async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
@@ -85,15 +90,15 @@ export function renderComposer({ navigate }) {
           }
           const ab = await f.arrayBuffer();
           const res = await window.mammoth.extractRawText({ arrayBuffer: ab });
-          text = res.value.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n');
+          text = res.value || '';
         } else {
           text = await f.text();
         }
         bulkTa.value = text;
         state.composer.bulkText = text;
-        const previewCount = splitBulkPosts(text).length;
-        importMsg.textContent = `Đã đọc "${f.name}" — phát hiện khoảng ${previewCount} bài viết. Bấm "Tách thành các bài" để thêm.`;
-        toast(`Đã đọc tệp ${f.name}.`, 'ok');
+        const previewCount = parseStructuredPosts(text).length;
+        importMsg.textContent = `Đã đọc "${f.name}" — phát hiện ${previewCount} bài viết. Bấm "Tách thành các bài" để thêm vào danh sách.`;
+        toast(`Đã đọc tệp ${f.name} (${previewCount} bài).`, 'ok');
       } catch (err) {
         importMsg.textContent = err?.message || 'Không đọc được tệp. Hãy sao chép và dán nội dung.';
         toast('Không đọc được tệp đã chọn.', 'bad');
@@ -136,12 +141,27 @@ export function renderComposer({ navigate }) {
     },
   });
 
+  let importCategory = '';
+  const importCatSel = el(
+    'select',
+    {
+      'aria-label': 'Gắn danh mục hoa khi tách bài',
+      onChange: (e) => {
+        importCategory = e.target.value;
+      },
+    },
+    [
+      el('option', { value: '', text: 'Không gắn danh mục' }),
+      ...state.flowerCategories.map((c) => el('option', { value: c, text: c })),
+    ]
+  );
+
   root.appendChild(
     el('div', { className: 'panel', style: 'margin-bottom:16px;' }, [
       el('div', { className: 'panel-head', style: 'margin-bottom:10px;' }, [
         el('div', {}, [
           el('h2', { className: 'panel-title', text: 'Nhập nội dung & tách bài hàng loạt' }),
-          el('p', { className: 'panel-desc', text: 'Hỗ trợ dán văn bản trực tiếp, tệp DOCX/TXT và tự động chia ảnh theo số thứ tự (ví dụ 1_a.jpg, 2_b.jpg).' }),
+          el('p', { className: 'panel-desc', text: 'Hỗ trợ dán văn bản trực tiếp, tệp DOCX/TXT/MD (tự bỏ tiêu đề mở đầu và dòng ghi chú nội bộ) và tự động chia ảnh theo số thứ tự.' }),
         ]),
       ]),
       el('div', {}, [createFormatBar(bulkTa), bulkTa]),
@@ -156,17 +176,27 @@ export function renderComposer({ navigate }) {
               toast('Hãy dán nội dung bài viết trước khi tách.', 'warn');
               return;
             }
-            const parts = splitBulkPosts(raw);
-            if (!parts.length) {
+            const parsed = parseStructuredPosts(raw);
+            if (!parsed.length) {
               toast('Không tìm thấy nội dung bài viết hợp lệ.', 'bad');
               return;
             }
-            parts.forEach((txt) => state.posts.push(createPost({ text: txt })));
+            parsed.forEach((item) =>
+              state.posts.push(
+                createPost({
+                  text: item.text,
+                  category: importCategory || '',
+                  sourceDate: item.date || '',
+                  sourceSlot: item.slot || '',
+                  productHint: item.productHint || '',
+                })
+              )
+            );
             bulkTa.value = '';
             state.composer.bulkText = '';
             savePosts();
-            logActivity('post', `Đã tách và thêm ${parts.length} bài viết`, '', 'ok');
-            toast(`Đã thêm ${parts.length} bài viết vào danh sách.`, 'ok');
+            logActivity('post', `Đã tách và thêm ${parsed.length} bài viết`, importCategory ? `Danh mục: ${importCategory}` : '', 'ok');
+            toast(`Đã thêm ${parsed.length} bài viết${importCategory ? ` vào "${importCategory}"` : ''}.`, 'ok');
             emit('posts');
           },
         }),
@@ -188,10 +218,14 @@ export function renderComposer({ navigate }) {
           },
         }),
       ]),
-      el('div', { className: 'grid-2' }, [
+      el('div', { className: 'grid-3' }, [
         el('label', { className: 'field' }, [
-          el('span', { className: 'field-label', text: 'Nhập từ tệp (.docx, .txt)' }),
+          el('span', { className: 'field-label', text: 'Nhập từ tệp (.docx, .txt, .md)' }),
           docInput,
+        ]),
+        el('label', { className: 'field' }, [
+          el('span', { className: 'field-label', text: 'Gắn danh mục hoa khi tách' }),
+          importCatSel,
         ]),
         el('label', { className: 'field' }, [
           el('span', { className: 'field-label', text: 'Tải & ghép ảnh hàng loạt theo số thứ tự' }),
@@ -425,6 +459,8 @@ export function renderComposer({ navigate }) {
             el('span', { text: `Bài ${idx + 1}` }),
             el('span', { className: 'meta-sep', text: '·' }),
             el('span', { className: `status-text ${st.tone}`, text: st.label }),
+            p.category ? el('span', { className: 'meta-sep', text: '·' }) : null,
+            p.category ? el('span', { style: 'font-size:12px;color:var(--primary);font-weight:500;', text: p.category }) : null,
             p.fileIds.length ? el('span', { className: 'meta-sep', text: '·' }) : null,
             p.fileIds.length ? el('span', { className: 'mono', text: `${p.fileIds.length} ảnh`, style: 'font-size:12px;color:var(--ink-muted);' }) : null,
           ]),
@@ -540,6 +576,25 @@ export function renderComposer({ navigate }) {
                     },
                   }),
                 ])
+              : null,
+            !locked && state.flowerCategories.length
+              ? el(
+                  'select',
+                  {
+                    value: p.category || '',
+                    'aria-label': `Danh mục hoa cho bài ${idx + 1}`,
+                    style: 'width:auto;min-height:32px;padding:4px 8px;font-size:12.5px;',
+                    onChange: (e) => {
+                      p.category = e.target.value;
+                      savePosts();
+                      emit('posts');
+                    },
+                  },
+                  [
+                    el('option', { value: '', text: 'Danh mục hoa…' }),
+                    ...state.flowerCategories.map((c) => el('option', { value: c, selected: p.category === c, text: c })),
+                  ]
+                )
               : null,
           ]),
           el('div', { className: 'row', style: 'gap:8px;' }, [

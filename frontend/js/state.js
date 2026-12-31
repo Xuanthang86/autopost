@@ -1,4 +1,4 @@
-import { uid, fmtDate, validateImageFile } from './utils.js';
+import { uid, fmtDate, validateImageFile, DEFAULT_FLOWER_CATEGORIES } from './utils.js';
 
 const STORAGE_KEYS = {
   posts: 'fp', // Preserve existing key for seamless migration
@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   aiProvider: 'fp_ai_prov',
   settings: 'autopost_settings_v1',
   activity: 'autopost_activity_v1',
+  flowerCategories: 'autopost_flower_categories_v1',
   appId: 'fp_app',
   cfgId: 'fp_cfg',
 };
@@ -63,6 +64,23 @@ export const state = {
     group: 'all',
     search: '',
   },
+  flowerCategories: [...DEFAULT_FLOWER_CATEGORIES],
+  flower: {
+    activeCategory: DEFAULT_FLOWER_CATEGORIES[0],
+    bulkText: '',
+    minPerPost: 3,
+    maxPerPost: 4,
+    poolLimit: 0,
+    cycle: true,
+    shuffle: true,
+    replaceExisting: true,
+    stripInternalMeta: true,
+    postsPerDay: 2,
+    respectFileDates: false,
+    scheduleStart: fmtDate(new Date()),
+    search: '',
+    showAllMedia: false,
+  },
   settings: {
     defaultHours: '08:00, 19:30',
     consecutive: false,
@@ -103,6 +121,10 @@ export function createPost(overrides = {}) {
   return {
     id: uid('post'),
     text: '',
+    category: '',
+    sourceDate: '',
+    sourceSlot: '',
+    productHint: '',
     time: '',
     now: false,
     fileIds: [],
@@ -143,6 +165,10 @@ function normalizePost(raw) {
     ...raw,
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid('post'),
     text,
+    category: typeof raw.category === 'string' ? raw.category.trim() : '',
+    sourceDate: typeof raw.sourceDate === 'string' ? raw.sourceDate : '',
+    sourceSlot: typeof raw.sourceSlot === 'string' ? raw.sourceSlot : '',
+    productHint: typeof raw.productHint === 'string' ? raw.productHint : '',
     fileIds,
     status,
     sentIds: Array.isArray(raw.sentIds) ? raw.sentIds : [],
@@ -178,6 +204,10 @@ export function savePosts() {
     const serialized = state.posts.map((p) => ({
       id: p.id,
       text: p.text,
+      category: p.category || '',
+      sourceDate: p.sourceDate || '',
+      sourceSlot: p.sourceSlot || '',
+      productHint: p.productHint || '',
       time: p.time,
       now: p.now,
       fileIds: p.fileIds,
@@ -218,6 +248,91 @@ export function saveSettings() {
   } catch {}
 }
 
+export function saveFlowerCategories() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.flowerCategories, JSON.stringify(state.flowerCategories));
+  } catch {}
+}
+
+export function addFlowerCategory(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name) return { ok: false, reason: 'Tên danh mục không được để trống.' };
+  if (state.flowerCategories.some((c) => c.toLowerCase() === name.toLowerCase())) {
+    return { ok: false, reason: `Danh mục "${name}" đã tồn tại.` };
+  }
+  state.flowerCategories.push(name);
+  saveFlowerCategories();
+  state.flower.activeCategory = name;
+  logActivity('system', `Đã thêm danh mục hoa "${name}"`, '', 'ok');
+  emit('flower');
+  return { ok: true, name };
+}
+
+export async function renameFlowerCategory(oldName, rawNewName) {
+  const next = String(rawNewName || '').trim();
+  if (!next) return { ok: false, reason: 'Tên danh mục mới không được để trống.' };
+  const idx = state.flowerCategories.indexOf(oldName);
+  if (idx === -1) return { ok: false, reason: 'Không tìm thấy danh mục.' };
+  if (next.toLowerCase() !== oldName.toLowerCase() && state.flowerCategories.some((c) => c.toLowerCase() === next.toLowerCase())) {
+    return { ok: false, reason: `Danh mục "${next}" đã tồn tại.` };
+  }
+  state.flowerCategories[idx] = next;
+  saveFlowerCategories();
+  let postChanged = false;
+  state.posts.forEach((p) => {
+    if (p.category === oldName) {
+      p.category = next;
+      postChanged = true;
+    }
+  });
+  if (postChanged) savePosts();
+
+  const mediaToUpdate = state.media.filter((m) => m.group === oldName);
+  if (mediaToUpdate.length) {
+    const db = await openMediaDB();
+    for (const item of mediaToUpdate) {
+      item.group = next;
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(MEDIA_STORE, 'readwrite');
+            tx.objectStore(MEDIA_STORE).put(item);
+            tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+          } catch {
+            resolve();
+          }
+        });
+      }
+    }
+  }
+
+  if (state.flower.activeCategory === oldName) state.flower.activeCategory = next;
+  logActivity('system', `Đã đổi tên danh mục "${oldName}" → "${next}"`, '', 'info');
+  emit('all');
+  return { ok: true, name: next };
+}
+
+export function deleteFlowerCategory(name) {
+  const idx = state.flowerCategories.indexOf(name);
+  if (idx === -1) return false;
+  state.flowerCategories.splice(idx, 1);
+  saveFlowerCategories();
+  let postChanged = false;
+  state.posts.forEach((p) => {
+    if (p.category === name) {
+      p.category = '';
+      postChanged = true;
+    }
+  });
+  if (postChanged) savePosts();
+  if (state.flower.activeCategory === name) {
+    state.flower.activeCategory = state.flowerCategories[0] || '';
+  }
+  logActivity('system', `Đã xóa danh mục hoa "${name}"`, 'Các bài viết và ảnh vẫn được giữ nguyên.', 'info');
+  emit('all');
+  return true;
+}
+
 export function loadStateFromStorage() {
   try {
     const rawPosts = JSON.parse(localStorage.getItem(STORAGE_KEYS.posts) || '[]');
@@ -253,6 +368,19 @@ export function loadStateFromStorage() {
     const savedProv = localStorage.getItem(STORAGE_KEYS.aiProvider);
     if (savedProv && ['gemini', 'openai', 'claude'].includes(savedProv)) {
       state.settings.aiProvider = savedProv;
+    }
+  } catch {}
+
+  try {
+    const rawCats = JSON.parse(localStorage.getItem(STORAGE_KEYS.flowerCategories) || 'null');
+    if (Array.isArray(rawCats)) {
+      const cleaned = [...new Set(rawCats.map((x) => String(x || '').trim()).filter(Boolean))];
+      state.flowerCategories = cleaned;
+      if (cleaned.length && !cleaned.includes(state.flower.activeCategory)) {
+        state.flower.activeCategory = cleaned[0];
+      } else if (!cleaned.length) {
+        state.flower.activeCategory = '';
+      }
     }
   } catch {}
 
@@ -523,6 +651,7 @@ export function exportBackupJson() {
       note: 'Tệp sao lưu không bao gồm Facebook Access Token hoặc API Key.',
       posts: state.posts.map(({ prevText, ...p }) => p),
       customDays: state.customDays,
+      flowerCategories: state.flowerCategories,
       settings: {
         defaultHours: state.settings.defaultHours,
         consecutive: state.settings.consecutive,
@@ -549,6 +678,11 @@ export function importBackupJson(rawJson) {
   if (Array.isArray(parsed.customDays)) {
     state.customDays = parsed.customDays.filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date));
     saveDays();
+  }
+  if (Array.isArray(parsed.flowerCategories)) {
+    state.flowerCategories = [...new Set(parsed.flowerCategories.map((x) => String(x || '').trim()).filter(Boolean))];
+    saveFlowerCategories();
+    state.flower.activeCategory = state.flowerCategories[0] || '';
   }
   if (parsed.settings && typeof parsed.settings === 'object') {
     state.settings = {

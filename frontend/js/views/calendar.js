@@ -1,9 +1,8 @@
 import { state, savePosts, saveDays, saveSettings, logActivity, emit } from '../state.js';
 import {
   el,
-  AUTO_GOLDEN,
-  ALL_GOLDEN_SORTED,
   HOUR_PRESETS,
+  computeGoldenSchedule,
   fmtDate,
   fmtDayVN,
   fmtDateTimeVN,
@@ -15,34 +14,26 @@ import {
 import { pageHeader, createDateField, emptyState, toast, confirmDialog } from '../components/ui.js';
 import { openSendConfirmation, isPostEligibleToSend } from '../services/publishRunner.js';
 
-function applyConsecutiveSchedule() {
+function applyConsecutiveSchedule(postsPerDay = 1) {
   const startVal = state.settings.startDate || fmtDate(new Date());
   const todo = state.posts.filter((p) => !p.done && !p.now && !p.ref && p.status !== 'canceled');
   if (!todo.length) {
     toast('Chưa có bài viết nào cần xếp lịch.', 'warn');
     return 0;
   }
-  const minMs = Date.now() + 15 * 60_000;
-  const [y, m, d0] = startVal.split('-').map(Number);
-  const day = new Date(y, m - 1, d0);
+  const perDay = Number(postsPerDay) === 2 ? 2 : 1;
+  const plan = computeGoldenSchedule({ posts: todo, startDate: startVal, postsPerDay: perDay });
   let k = 0;
-  let guard = 0;
-
-  while (k < todo.length && guard++ < 1000) {
-    const iso = fmtDate(day);
-    const preferred = AUTO_GOLDEN[k % AUTO_GOLDEN.length];
-    let chosen = parseLocalDateTime(`${iso}T${preferred}`) > minMs ? preferred : '';
-    if (!chosen) chosen = ALL_GOLDEN_SORTED.find((h) => parseLocalDateTime(`${iso}T${h}`) > minMs) || '';
-    if (chosen) {
-      todo[k].time = `${iso}T${chosen}`;
-      if (!todo[k].draft) todo[k].status = 'queued';
-      k++;
-    }
-    day.setDate(day.getDate() + 1);
-  }
+  todo.forEach((p, idx) => {
+    const slot = plan[idx];
+    if (!slot || !slot.time) return;
+    p.time = slot.time;
+    if (!p.draft) p.status = 'queued';
+    k++;
+  });
   savePosts();
-  logActivity('schedule', `Đã xếp lịch liền kề cho ${k} bài viết`, `Bắt đầu từ ${startVal}`, 'ok');
-  toast(`Đã xếp ${k} bài vào các ngày liền kề (tự chọn giờ vàng).`, 'ok');
+  logActivity('schedule', `Đã xếp lịch giờ vàng (${perDay} bài/ngày) cho ${k} bài viết`, `Bắt đầu từ ${startVal}`, 'ok');
+  toast(`Đã xếp ${k} bài (${perDay} bài/ngày, tự chọn giờ vàng).`, 'ok');
   emit('posts');
   return k;
 }
@@ -187,6 +178,20 @@ export function renderCalendar({ navigate }) {
             },
           }),
         ]),
+        state.settings.consecutive
+          ? el('label', { className: 'field' }, [
+              el('span', { className: 'field-label', text: 'Số bài mỗi ngày (giờ vàng)' }),
+              el('select', {
+                value: String(state.flower.postsPerDay || 1),
+                onChange: (e) => {
+                  state.flower.postsPerDay = Number(e.target.value) === 2 ? 2 : 1;
+                },
+              }, [
+                el('option', { value: '1', selected: Number(state.flower.postsPerDay) !== 2, text: '1 bài / ngày (tự chọn giờ vàng)' }),
+                el('option', { value: '2', selected: Number(state.flower.postsPerDay) === 2, text: '2 bài / ngày (sáng & tối giờ vàng)' }),
+              ]),
+            ])
+          : null,
         !state.settings.consecutive
           ? el('label', { className: 'field' }, [
               el('span', { className: 'field-label', text: 'Mẫu khung giờ' }),
@@ -229,7 +234,7 @@ export function renderCalendar({ navigate }) {
           type: 'button',
           className: 'btn btn-primary',
           text: state.settings.consecutive ? 'Xếp lịch ngày liền kề' : 'Xếp lịch theo khung giờ',
-          onClick: () => (state.settings.consecutive ? applyConsecutiveSchedule() : applyIntervalSchedule()),
+          onClick: () => (state.settings.consecutive ? applyConsecutiveSchedule(state.flower.postsPerDay) : applyIntervalSchedule()),
         }),
       ]),
       el('hr', { className: 'divider' }),

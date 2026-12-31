@@ -19,6 +19,7 @@ import { renderPostsManager } from './views/postsManager.js';
 import { renderActivityLog } from './views/activityLog.js';
 import { renderSettings } from './views/settings.js';
 import { renderGuide } from './views/guide.js';
+import { renderFlowers } from './views/flowers.js';
 
 const NAV_GROUPS = [
   {
@@ -33,6 +34,7 @@ const NAV_GROUPS = [
     label: 'Nội dung',
     items: [
       { id: 'composer', label: 'Soạn thảo bài viết', icon: 'edit', countKey: 'totalPosts' },
+      { id: 'flowers', label: 'Danh mục hoa', icon: 'flower' },
       { id: 'ai', label: 'Biên tập bằng AI', icon: 'spark' },
       { id: 'media', label: 'Thư viện hình ảnh', icon: 'image', countKey: 'mediaCount' },
     ],
@@ -60,6 +62,7 @@ const ROUTE_TITLES = {
   connect: 'Kết nối tài khoản',
   pages: 'Quản lý Fanpage',
   composer: 'Soạn thảo bài viết',
+  flowers: 'Đăng bài theo danh mục hoa',
   ai: 'Biên tập bằng AI',
   media: 'Thư viện hình ảnh',
   calendar: 'Lịch đăng bài',
@@ -109,6 +112,8 @@ function renderActiveView() {
       return renderAccounts({ mode: 'pages', navigate });
     case 'composer':
       return renderComposer({ navigate });
+    case 'flowers':
+      return renderFlowers({ navigate });
     case 'ai':
       return renderAiStudio({ navigate });
     case 'media':
@@ -352,7 +357,7 @@ function bootstrap() {
   });
 
   subscribe((reason) => {
-    if (reason === 'posts' || reason === 'calendar' || reason === 'manager' || reason === 'media' || reason === 'activity') {
+    if (reason === 'posts' || reason === 'calendar' || reason === 'manager' || reason === 'media' || reason === 'activity' || reason === 'flower') {
       preserveFocusAndRender();
     } else {
       renderApp();
