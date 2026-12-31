@@ -9,9 +9,9 @@ export function renderGuide({ navigate }) {
       title: 'Hướng dẫn sử dụng',
       subtitle: 'Tóm tắt nhanh quy trình làm việc chuẩn trên Autopost và cách dữ liệu được bảo vệ.',
       actions: [
-        el('a', { href: 'huong-dan.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Mở hướng dẫn có ảnh minh họa' }),
-        el('a', { href: 'huong-dan.pdf', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Tải bản PDF' }),
-        el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Chính sách quyền riêng tư' }),
+        el('a', { href: '/huong-dan.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Mở hướng dẫn có ảnh minh họa' }),
+        el('a', { href: '/huong-dan.pdf', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Tải bản PDF' }),
+        el('a', { href: '/privacy.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Chính sách quyền riêng tư' }),
       ],
     })
   );

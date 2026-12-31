@@ -190,7 +190,7 @@ function renderShell() {
     ),
     el('div', { className: 'sidebar-footer' }, [
       el('span', { text: 'Autopost Workspace' }),
-      el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener noreferrer', text: 'Chính sách quyền riêng tư' }),
+      el('a', { href: '/privacy.html', target: '_blank', rel: 'noopener noreferrer', text: 'Chính sách quyền riêng tư' }),
     ]),
   ]);
 

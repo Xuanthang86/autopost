@@ -15,9 +15,12 @@ import {
   parseStructuredPosts,
   extractPostIndexFromFilename,
   classifyPostCategories,
+  distributeMediaToPosts,
   distributeMultiCategoryMediaToPosts,
   getPostCategories,
   formatPostCategories,
+  IMAGE_FILE_ACCEPT,
+  getImageFormatLabel,
   fmtDateTimeVN,
   getPostStatusMeta,
   parseHours,
@@ -119,35 +122,151 @@ export function renderComposer({ navigate }) {
     (p) => p.status !== 'canceled' && !p.done && p.status !== 'published' && p.status !== 'scheduled_meta'
   );
 
+  const autoAssignMediaToPosts = (targets, { onlyMissing = false, preferredPoolIds = [] } = {}) => {
+    const validTargets = onlyMissing
+      ? targets.filter((p) => !p.fileIds.some((id) => Boolean(getMediaItem(id))))
+      : targets;
+    if (!validTargets.length || !state.media.length) {
+      return { matchedPosts: 0, totalSlots: 0, fallbackPosts: 0, multiCategoryPosts: 0 };
+    }
+
+    const mediaByCat = {};
+    state.flowerCategories.forEach((c) => {
+      mediaByCat[c] = state.media.filter((m) => m.group === c).map((m) => m.id);
+    });
+
+    const min = Math.max(1, Number.parseInt(state.flower.minPerPost, 10) || 3);
+    const max = Math.max(min, Number.parseInt(state.flower.maxPerPost, 10) || 4);
+
+    // Step 1: Assign from matching flower categories (with shared similar pools enabled)
+    const dist = distributeMultiCategoryMediaToPosts({
+      posts: validTargets,
+      mediaByCategory: mediaByCat,
+      minPerPost: min,
+      maxPerPost: max,
+      cycle: true,
+      shuffle: true,
+      useSharedCategoryPools: state.flower.shareSimilarPools !== false,
+    });
+
+    let matchedPosts = 0;
+    let totalSlots = 0;
+    const stillMissing = [];
+    validTargets.forEach((p, i) => {
+      if (dist.assignments[i]?.length) {
+        p.fileIds = dist.assignments[i];
+        matchedPosts++;
+        totalSlots += p.fileIds.length;
+      } else {
+        stillMissing.push(p);
+      }
+    });
+
+    // Step 2: Fallback for posts whose category pool is empty (or posts without a category)
+    // Prefer newly uploaded/general-group media first, then all available media in library
+    let fallbackPosts = 0;
+    if (stillMissing.length) {
+      const catSet = new Set(state.flowerCategories);
+      const generalIds = state.media
+        .filter((m) => !catSet.has(m.group) || m.group === 'Chung' || m.group === 'Nhập hàng loạt')
+        .map((m) => m.id);
+      const fallbackPool = preferredPoolIds.length
+        ? preferredPoolIds
+        : generalIds.length
+          ? generalIds
+          : state.media.map((m) => m.id);
+
+      const effMin = Math.min(min, fallbackPool.length);
+      const effMax = Math.min(max, fallbackPool.length);
+      const fbDist = distributeMediaToPosts({
+        mediaIds: fallbackPool,
+        postCount: stillMissing.length,
+        minPerPost: effMin,
+        maxPerPost: effMax,
+        cycle: true,
+        shuffle: true,
+      });
+
+      stillMissing.forEach((p, i) => {
+        if (fbDist.assignments[i]?.length) {
+          p.fileIds = fbDist.assignments[i];
+          matchedPosts++;
+          fallbackPosts++;
+          totalSlots += p.fileIds.length;
+        }
+      });
+    }
+
+    return {
+      matchedPosts,
+      totalSlots,
+      fallbackPosts,
+      multiCategoryPosts: dist.multiCategoryPosts || 0,
+    };
+  };
+
   const batchImgInput = el('input', {
     type: 'file',
-    accept: 'image/jpeg,image/png,image/webp,image/gif',
+    accept: IMAGE_FILE_ACCEPT,
     multiple: true,
     onChange: async (e) => {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
-      const { added, rejected } = await addMediaFiles(files, 'Nhập hàng loạt');
-      const unmatched = [];
+      toast(`Đang xử lý & chuẩn hóa định dạng Fanpage cho ${files.length} ảnh…`, 'info', 4500);
+      const { added, rejected, enhancedCount, convertedCount } = await addMediaFiles(files, 'Nhập hàng loạt');
+      const unmatchedMedia = [];
       let matched = 0;
 
       for (const media of added) {
         const idx = extractPostIndexFromFilename(media.name);
-        const post = idx ? activePostsList[idx - 1] : null;
+        const post = idx && idx <= activePostsList.length ? activePostsList[idx - 1] : null;
         if (post && !post.done && post.status !== 'canceled') {
           if (!post.fileIds.includes(media.id)) post.fileIds.push(media.id);
           matched++;
         } else {
-          unmatched.push(media.name);
+          unmatchedMedia.push(media);
         }
       }
-      savePosts();
-      if (matched || rejected.length || unmatched.length) {
-        const parts = [`Đã ghép ${matched}/${added.length} ảnh vào đúng bài viết.`];
-        if (unmatched.length) parts.push(`Chưa khớp số bài: ${unmatched.slice(0, 5).join(', ')}${unmatched.length > 5 ? '…' : ''} (đã lưu trong Thư viện ảnh để gắn thủ công).`);
-        if (rejected.length) parts.push(`Từ chối ${rejected.length} tệp không hợp lệ (${rejected.map((r) => r.name).join(', ')}).`);
-        importMsg.textContent = parts.join(' ');
-        toast(parts[0], unmatched.length || rejected.length ? 'warn' : 'ok', 6000);
+
+      // Auto-distribute unmatched photos across active posts that still have no images
+      let autoAttachedPosts = 0;
+      let autoAttachedSlots = 0;
+      if (unmatchedMedia.length && activePostsList.length) {
+        const targetMissing = activePostsList.filter(
+          (p) => !p.ref && !p.fileIds.some((id) => Boolean(getMediaItem(id)))
+        );
+        if (targetMissing.length) {
+          const min = Math.max(1, Number.parseInt(state.flower.minPerPost, 10) || 3);
+          const max = Math.max(min, Number.parseInt(state.flower.maxPerPost, 10) || 4);
+          const poolIds = unmatchedMedia.map((m) => m.id);
+          const dist = distributeMediaToPosts({
+            mediaIds: poolIds,
+            postCount: targetMissing.length,
+            minPerPost: Math.min(min, poolIds.length),
+            maxPerPost: Math.min(max, poolIds.length),
+            cycle: true,
+            shuffle: true,
+          });
+          targetMissing.forEach((p, i) => {
+            if (dist.assignments[i]?.length) {
+              p.fileIds = dist.assignments[i];
+              autoAttachedPosts++;
+              autoAttachedSlots += p.fileIds.length;
+            }
+          });
+        }
       }
+
+      savePosts();
+      const parts = [];
+      if (matched) parts.push(`Đã ghép ${matched} ảnh theo số thứ tự bài.`);
+      if (autoAttachedPosts) parts.push(`Đã tự phân phối ${autoAttachedSlots} lượt ảnh vào ${autoAttachedPosts} bài chưa có ảnh.`);
+      if (!matched && !autoAttachedPosts && added.length) parts.push(`Đã lưu ${added.length} ảnh vào Thư viện ảnh.`);
+      if (convertedCount) parts.push(`Chuẩn hóa ${convertedCount} ảnh sang JPG/PNG.`);
+      if (enhancedCount) parts.push(`Tối ưu ${enhancedCount} ảnh.`);
+      if (rejected.length) parts.push(`Từ chối ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason}).`);
+      importMsg.textContent = parts.join(' ');
+      toast(parts[0] || `Đã tải lên ${added.length} ảnh.`, rejected.length ? 'warn' : 'ok', 6500);
       e.target.value = '';
       emit('posts');
     },
@@ -235,14 +354,6 @@ export function renderComposer({ navigate }) {
     return parts.join(', ');
   };
 
-  const buildMediaByCategoryMap = () => {
-    const map = {};
-    state.flowerCategories.forEach((c) => {
-      map[c] = state.media.filter((m) => m.group === c).map((m) => m.id);
-    });
-    return map;
-  };
-
   root.appendChild(
     el('div', { className: 'panel', style: 'margin-bottom:16px;' }, [
       el('div', { className: 'panel-head', style: 'margin-bottom:10px;' }, [
@@ -321,29 +432,12 @@ export function renderComposer({ navigate }) {
               const ensured = detected.map((c) => ensureFlowerCategory(c)).filter(Boolean);
               if (ensured.length) setPostCategories(p, ensured);
             });
-            const min = Math.max(1, Number.parseInt(state.flower.minPerPost, 10) || 3);
-            const max = Math.max(min, Number.parseInt(state.flower.maxPerPost, 10) || 4);
             let assignedMsg = '';
             if (state.media.length) {
-              const dist = distributeMultiCategoryMediaToPosts({
-                posts: targets,
-                mediaByCategory: buildMediaByCategoryMap(),
-                minPerPost: min,
-                maxPerPost: max,
-                cycle: true,
-                shuffle: true,
-                useSharedCategoryPools: state.flower.shareSimilarPools !== false,
-              });
-              let imgCount = 0;
-              targets.forEach((p, i) => {
-                if (dist.assignments[i]?.length) {
-                  p.fileIds = dist.assignments[i];
-                  imgCount += p.fileIds.length;
-                }
-              });
-              assignedMsg = imgCount
-                ? ` Đã phân phối ${imgCount} lượt ảnh${dist.multiCategoryPosts ? ` (cân bằng ảnh cho ${dist.multiCategoryPosts} bài đa danh mục)` : ''}.`
-                : ' Chưa có ảnh đúng nhóm danh mục trong kho ảnh để tự gắn.';
+              const res = autoAssignMediaToPosts(targets, { onlyMissing: false });
+              assignedMsg = res.totalSlots
+                ? ` Đã phân phối ${res.totalSlots} lượt ảnh cho ${res.matchedPosts}/${targets.length} bài${res.multiCategoryPosts ? ` (cân bằng ${res.multiCategoryPosts} bài đa danh mục)` : ''}${res.fallbackPosts ? ` (lấy từ kho ảnh chung cho ${res.fallbackPosts} bài)` : ''}.`
+                : ' Chưa có ảnh khả dụng trong kho để gắn.';
             }
             savePosts();
             const catSummary = summarizeCategories(targets);
@@ -411,6 +505,42 @@ export function renderComposer({ navigate }) {
           className: 'btn btn-sm',
           text: 'Xem Lịch sử đăng bài',
           onClick: () => navigate('published'),
+        }),
+      ])
+    );
+  }
+
+  const missingImgTargets = state.mediaLoaded
+    ? activePostsList.filter((p) => !p.ref && !p.fileIds.some((id) => Boolean(getMediaItem(id))))
+    : [];
+  if (missingImgTargets.length > 0 && state.media.length > 0) {
+    root.appendChild(
+      el('div', { className: 'notice warn row-between', style: 'margin-bottom:12px;gap:10px;align-items:center;flex-wrap:wrap;' }, [
+        el('span', {
+          text: `Hiện có ${missingImgTargets.length} bài viết chưa có ảnh (kho đang có ${state.media.length} ảnh đã tải lên).`,
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-sm btn-primary',
+          text: `Tự gắn ảnh cho ${missingImgTargets.length} bài thiếu ảnh`,
+          onClick: () => {
+            const res = autoAssignMediaToPosts(activePostsList.filter((p) => !p.ref), { onlyMissing: true });
+            savePosts();
+            logActivity(
+              'media',
+              `Tự gắn ảnh cho ${res.matchedPosts} bài thiếu ảnh`,
+              `Đã phân phối ${res.totalSlots} lượt ảnh${res.fallbackPosts ? ` (kho ảnh chung cho ${res.fallbackPosts} bài)` : ''}.`,
+              'ok'
+            );
+            toast(
+              res.matchedPosts
+                ? `Đã gắn ảnh cho ${res.matchedPosts} bài (${res.totalSlots} lượt ảnh).`
+                : 'Không có ảnh khả dụng để gắn.',
+              res.matchedPosts ? 'ok' : 'warn',
+              6000
+            );
+            emit('posts');
+          },
         }),
       ])
     );
@@ -487,9 +617,15 @@ export function renderComposer({ navigate }) {
         { className: 'panel', style: 'padding:0;overflow:hidden;' },
         visiblePosts.map(({ p, displayNum }) => {
           const st = getPostStatusMeta(p);
+          const validImgCnt = p.fileIds.filter((id) => Boolean(getMediaItem(id))).length;
           return el('div', { className: 'post-card-compact' }, [
             el('strong', { className: 'mono', text: `Bài ${displayNum}`, style: 'font-size:13px;' }),
             el('div', { className: 'post-excerpt', text: (p.text || '(Chưa có văn bản)').replace(/\s+/g, ' ') }),
+            el('span', {
+              className: 'mono compact-hide-md',
+              text: `${validImgCnt} ảnh`,
+              style: `font-size:12px;color:${validImgCnt ? 'var(--ink-muted)' : 'var(--warn)'};`,
+            }),
             el('span', { className: 'mono compact-hide-md', text: p.now ? 'Đăng ngay' : fmtDateTimeVN(p.time) || 'Chưa đặt giờ', style: 'font-size:12px;color:var(--ink-muted);' }),
             el('span', { className: `status-text ${st.tone}`, text: st.label, title: st.reason || '' }),
             el('div', { className: 'row', style: 'gap:6px;' }, [
@@ -578,22 +714,35 @@ export function renderComposer({ navigate }) {
         const m = getMediaItem(fid);
         if (!m) return null;
         const url = getMediaObjectUrl(fid);
-        return el('div', { className: 'thumb-item' }, [
-          el('img', { src: url, alt: m.name, onClick: () => openLightbox(url, m.name) }),
-          !locked
-            ? el('button', {
-                type: 'button',
-                className: 'thumb-del',
-                text: '×',
-                title: 'Gỡ ảnh khỏi bài',
-                onClick: () => {
-                  p.fileIds = p.fileIds.filter((id) => id !== fid);
-                  savePosts();
-                  emit('posts');
-                },
-              })
-            : null,
-        ]);
+        const fmtLabel = getImageFormatLabel(m.type, m.name);
+        const box = el('div', { className: 'thumb-item' });
+        const img = el('img', {
+          src: url,
+          alt: m.name,
+          title: `${m.name}${m.convertedFrom ? ` (${m.convertedFrom})` : ''}`,
+          onClick: () => openLightbox(url, m.name),
+          onError: () => {
+            img.remove();
+            box.insertBefore(el('div', { className: 'thumb-broken', text: fmtLabel }), box.firstChild);
+          },
+        });
+        box.appendChild(img);
+        if (!locked) {
+          box.appendChild(
+            el('button', {
+              type: 'button',
+              className: 'thumb-del',
+              text: '×',
+              title: 'Gỡ ảnh khỏi bài',
+              onClick: () => {
+                p.fileIds = p.fileIds.filter((id) => id !== fid);
+                savePosts();
+                emit('posts');
+              },
+            })
+          );
+        }
+        return box;
       })
     );
 
@@ -748,14 +897,19 @@ export function renderComposer({ navigate }) {
                   'Thêm ảnh',
                   el('input', {
                     type: 'file',
-                    accept: 'image/jpeg,image/png,image/webp,image/gif',
+                    accept: IMAGE_FILE_ACCEPT,
                     multiple: true,
                     hidden: true,
                     onChange: async (e) => {
-                      const { added, rejected } = await addMediaFiles(e.target.files, `Bài ${displayNum}`);
+                      const { added, rejected, convertedCount } = await addMediaFiles(e.target.files, `Bài ${displayNum}`);
                       added.forEach((m) => p.fileIds.push(m.id));
                       savePosts();
-                      if (rejected.length) toast(`Bỏ qua ${rejected.length} tệp ảnh không hợp lệ.`, 'warn');
+                      if (rejected.length) {
+                        toast(`Đã thêm ${added.length} ảnh. Bỏ qua ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason})`, 'warn', 7000);
+                      } else if (convertedCount) {
+                        toast(`Đã thêm ${added.length} ảnh (chuẩn hóa ${convertedCount} ảnh sang JPG/PNG).`, 'ok');
+                      }
+                      e.target.value = '';
                       emit('posts');
                     },
                   }),

@@ -2,6 +2,7 @@ import {
   uid,
   fmtDate,
   validateImageFile,
+  needsFanpageConversion,
   DEFAULT_FLOWER_CATEGORIES,
   LEGACY_FLOWER_CATEGORY_MAP,
   LEGACY_REMOVED_FLOWER_CATEGORIES,
@@ -607,6 +608,8 @@ export async function loadAllMedia() {
       height: r.height || 0,
       group: LEGACY_FLOWER_CATEGORY_MAP[r.group] || r.group || 'Chung',
       enhanced: Boolean(r.enhanced),
+      convertedFrom: r.convertedFrom || '',
+      originalType: r.originalType || '',
       qualityNote: r.qualityNote || '',
       originalWidth: r.originalWidth || 0,
       originalHeight: r.originalHeight || 0,
@@ -649,6 +652,7 @@ export async function addMediaFiles(fileList, group = 'Chung', { autoEnhance, on
   const added = [];
   const rejected = [];
   let enhancedCount = 0;
+  let convertedCount = 0;
   const shouldEnhance = autoEnhance !== undefined ? Boolean(autoEnhance) : state.settings.autoEnhanceImages !== false;
   const db = await openMediaDB();
 
@@ -662,40 +666,29 @@ export async function addMediaFiles(fileList, group = 'Chung', { autoEnhance, on
 
     if (typeof onProgress === 'function') onProgress(i + 1, files.length, file.name || 'ảnh');
 
-    const id = uid('m');
-    let finalBlob = file;
-    let finalName = file.name || 'image.jpg';
-    let finalType = file.type || 'image/jpeg';
-    let finalSize = file.size || 0;
-    let width = 0;
-    let height = 0;
-    let enhanced = false;
-    let qualityNote = '';
-    let originalWidth = 0;
-    let originalHeight = 0;
-    let originalSize = file.size || 0;
-
-    if (shouldEnhance) {
-      const enh = await enhanceImageFile(file);
-      finalBlob = enh.blob || file;
-      finalName = enh.file?.name || finalName;
-      finalType = enh.type || finalType;
-      finalSize = enh.size || finalSize;
-      width = enh.width || 0;
-      height = enh.height || 0;
-      enhanced = Boolean(enh.enhanced);
-      qualityNote = enh.qualityNote || '';
-      originalWidth = enh.originalWidth || width;
-      originalHeight = enh.originalHeight || height;
-      originalSize = enh.originalSize || originalSize;
-      if (enhanced) enhancedCount++;
-    } else {
-      const dims = await readImageDimensions(file);
-      width = dims.width;
-      height = dims.height;
-      originalWidth = width;
-      originalHeight = height;
+    const enh = await enhanceImageFile(file, { enhance: shouldEnhance });
+    if (enh.failedDecode) {
+      rejected.push({ name: file?.name || 'tệp', reason: enh.error || 'Không đọc được định dạng ảnh này.' });
+      continue;
     }
+
+    const id = uid('m');
+    const finalBlob = enh.blob || file;
+    const finalName = enh.file?.name || file.name || 'image.jpg';
+    const finalType = enh.type || check.mime || file.type || 'image/jpeg';
+    const finalSize = enh.size || finalBlob.size || file.size || 0;
+    const width = enh.width || 0;
+    const height = enh.height || 0;
+    const enhanced = Boolean(enh.enhanced);
+    const convertedFrom = enh.convertedFrom || '';
+    const originalType = check.mime || file.type || '';
+    const qualityNote = enh.qualityNote || '';
+    const originalWidth = enh.originalWidth || width;
+    const originalHeight = enh.originalHeight || height;
+    const originalSize = enh.originalSize || file.size || 0;
+
+    if (enhanced) enhancedCount++;
+    if (enh.converted) convertedCount++;
 
     const record = {
       id,
@@ -706,6 +699,8 @@ export async function addMediaFiles(fileList, group = 'Chung', { autoEnhance, on
       height,
       group: String(group || 'Chung').trim() || 'Chung',
       enhanced,
+      convertedFrom,
+      originalType,
       qualityNote,
       originalWidth,
       originalHeight,
@@ -732,39 +727,50 @@ export async function addMediaFiles(fileList, group = 'Chung', { autoEnhance, on
   state.media.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
   if (added.length) {
     const parts = [];
+    if (convertedCount) parts.push(`Đã chuẩn hóa ${convertedCount} ảnh sang định dạng Fanpage.`);
     if (enhancedCount) parts.push(`Đã tối ưu chất lượng ${enhancedCount} ảnh.`);
     if (rejected.length) parts.push(`Bỏ qua ${rejected.length} tệp không hợp lệ.`);
     logActivity('media', `Đã tải lên ${added.length} ảnh`, parts.join(' '), 'ok');
   }
   emit('media');
-  return { added, rejected, enhancedCount };
+  return { added, rejected, enhancedCount, convertedCount };
 }
 
 export async function enhanceExistingMedia(ids = [], { onProgress } = {}) {
-  const targets = state.media.filter((m) => (!ids.length || ids.includes(m.id)) && !m.enhanced && String(m.type || '').toLowerCase() !== 'image/gif');
-  if (!targets.length) return { updated: 0 };
+  const targets = state.media.filter((m) => {
+    if (ids.length && !ids.includes(m.id)) return false;
+    const mime = String(m.type || '').toLowerCase();
+    if (mime === 'image/gif') return false;
+    return !m.enhanced || needsFanpageConversion(m.type, m.name);
+  });
+  if (!targets.length) return { updated: 0, converted: 0 };
 
   const db = await openMediaDB();
   let updated = 0;
+  let converted = 0;
 
   for (let i = 0; i < targets.length; i++) {
     const item = targets[i];
     if (typeof onProgress === 'function') onProgress(i + 1, targets.length, item.name || 'ảnh');
     const file = getMediaFile(item.id);
     if (!file) continue;
-    const enh = await enhanceImageFile(file);
-    if (!enh.enhanced) continue;
+    const enh = await enhanceImageFile(file, { enhance: true });
+    if (enh.failedDecode || (!enh.enhanced && !enh.converted)) continue;
 
     item.blob = enh.blob;
+    item.name = enh.file?.name || item.name;
     item.type = enh.type;
     item.size = enh.size;
     item.width = enh.width || item.width;
     item.height = enh.height || item.height;
-    item.enhanced = true;
+    item.enhanced = Boolean(enh.enhanced || item.enhanced);
+    item.convertedFrom = enh.convertedFrom || item.convertedFrom || '';
     item.qualityNote = enh.qualityNote || 'Đã tối ưu';
     item.originalWidth = item.originalWidth || enh.originalWidth || item.width;
     item.originalHeight = item.originalHeight || enh.originalHeight || item.height;
     item.originalSize = item.originalSize || enh.originalSize || item.size;
+
+    if (enh.converted) converted++;
 
     if (mediaBlobUrlCache.has(item.id)) {
       URL.revokeObjectURL(mediaBlobUrlCache.get(item.id));
@@ -786,10 +792,11 @@ export async function enhanceExistingMedia(ids = [], { onProgress } = {}) {
   }
 
   if (updated) {
-    logActivity('media', `Đã tự động tăng chất lượng ${updated} ảnh có sẵn`, '', 'ok');
+    const detail = converted ? `Trong đó ${converted} ảnh được chuẩn hóa định dạng Fanpage.` : '';
+    logActivity('media', `Đã tối ưu & chuẩn hóa ${updated} ảnh có sẵn`, detail, 'ok');
     emit('media');
   }
-  return { updated };
+  return { updated, converted };
 }
 
 export async function updateMediaMeta(id, patch) {

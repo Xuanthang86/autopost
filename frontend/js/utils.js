@@ -104,11 +104,47 @@ export const AI_ENV_NAMES = {
 
 export const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/jfif',
   'image/png',
   'image/webp',
   'image/gif',
+  'image/bmp',
+  'image/x-ms-bmp',
+  'image/avif',
+  'image/tiff',
+  'image/tif',
+  'image/heic',
+  'image/heif',
+  'image/heic-sequence',
+  'image/heif-sequence',
+  'image/svg+xml',
 ]);
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export const EXTENSION_TO_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jfif: 'image/jpeg',
+  pjpeg: 'image/jpeg',
+  pjp: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  avif: 'image/avif',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  svg: 'image/svg+xml',
+};
+
+export const ALLOWED_IMAGE_EXTENSIONS = new Set(Object.keys(EXTENSION_TO_MIME));
+export const FANPAGE_NATIVE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif']);
+export const IMAGE_FILE_ACCEPT =
+  'image/*,.jpg,.jpeg,.jfif,.pjpeg,.pjp,.png,.webp,.gif,.bmp,.avif,.tif,.tiff,.heic,.heif,.svg';
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB input (auto-normalized for Facebook)
 
 export const uid = (prefix = 'id') =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -174,18 +210,95 @@ export function validateScheduleTime(timeStr, nowMs = Date.now()) {
 }
 
 /**
- * Validates uploaded image files against MIME type and size limits.
+ * Extracts lowercase file extension without dot.
+ */
+export function getFileExtension(name) {
+  const s = String(name || '').trim().toLowerCase();
+  const m = s.match(/\.([a-z0-9]+)$/);
+  return m ? m[1] : '';
+}
+
+/**
+ * Infers normalized image MIME type from file.type or filename extension.
+ */
+export function inferImageMime(file) {
+  const rawType = String(file?.type || '').trim().toLowerCase();
+  const ext = getFileExtension(file?.name);
+  if (rawType === 'image/jpg' || rawType === 'image/pjpeg' || rawType === 'image/jfif') return 'image/jpeg';
+  if (rawType === 'image/x-ms-bmp') return 'image/bmp';
+  if (rawType === 'image/tif') return 'image/tiff';
+  if (rawType === 'image/heic-sequence') return 'image/heic';
+  if (rawType === 'image/heif-sequence') return 'image/heif';
+  if (rawType && rawType !== 'application/octet-stream' && ALLOWED_IMAGE_TYPES.has(rawType)) {
+    return rawType;
+  }
+  if (ext && EXTENSION_TO_MIME[ext]) {
+    return EXTENSION_TO_MIME[ext];
+  }
+  return rawType;
+}
+
+/**
+ * Returns a short uppercase format label for display (JPG, PNG, WEBP, GIF, HEIC, ...).
+ */
+export function getImageFormatLabel(mime, name = '') {
+  const ext = getFileExtension(name);
+  const m = inferImageMime({ type: mime, name });
+  if (m === 'image/jpeg') return ext === 'jfif' ? 'JFIF' : 'JPG';
+  if (m === 'image/png') return 'PNG';
+  if (m === 'image/gif') return 'GIF';
+  if (m === 'image/webp') return 'WEBP';
+  if (m === 'image/avif') return 'AVIF';
+  if (m === 'image/bmp') return 'BMP';
+  if (m === 'image/tiff') return 'TIFF';
+  if (m === 'image/heic' || m === 'image/heif') return ext === 'heif' ? 'HEIF' : 'HEIC';
+  if (m === 'image/svg+xml') return 'SVG';
+  return ext ? ext.toUpperCase() : 'IMG';
+}
+
+/**
+ * Returns true if the image MIME or extension should be normalized into a Fanpage-safe format (JPG/PNG/GIF).
+ */
+export function needsFanpageConversion(mime, name = '') {
+  const resolved = inferImageMime({ type: mime, name });
+  if (!FANPAGE_NATIVE_IMAGE_TYPES.has(resolved)) return true;
+  const ext = getFileExtension(name);
+  if (resolved === 'image/jpeg' && ext && !['jpg', 'jpeg'].includes(ext)) return true;
+  if (resolved === 'image/png' && ext && ext !== 'png') return true;
+  if (resolved === 'image/gif' && ext && ext !== 'gif') return true;
+  return false;
+}
+
+/**
+ * Picks the Facebook Fanpage Graph API–safe output MIME type and extension.
+ */
+export function getFanpageOutputFormat({ inputMime = 'image/jpeg', hasAlpha = false } = {}) {
+  const m = String(inputMime || '').toLowerCase();
+  if (m === 'image/gif') return { type: 'image/gif', ext: 'gif' };
+  if (hasAlpha) return { type: 'image/png', ext: 'png' };
+  return { type: 'image/jpeg', ext: 'jpg' };
+}
+
+/**
+ * Validates uploaded image files against supported MIME types/extensions and size limits.
  */
 export function validateImageFile(file) {
   if (!file) return { valid: false, reason: 'Tệp không hợp lệ.' };
-  const type = String(file.type || '').toLowerCase();
-  if (!ALLOWED_IMAGE_TYPES.has(type)) {
-    return { valid: false, reason: `Định dạng không hỗ trợ (${type || 'không rõ'}). Chỉ nhận JPG, PNG, WebP, GIF.` };
+  const resolved = inferImageMime(file);
+  const ext = getFileExtension(file.name);
+  const supported =
+    ALLOWED_IMAGE_TYPES.has(resolved) ||
+    (ext && ALLOWED_IMAGE_EXTENSIONS.has(ext));
+  if (!supported) {
+    return {
+      valid: false,
+      reason: `Định dạng không hỗ trợ (${resolved || ext || 'không rõ'}). Hỗ trợ JPG, JPEG, JFIF, PNG, WebP, GIF, BMP, AVIF, TIFF, HEIC, HEIF, SVG.`,
+    };
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return { valid: false, reason: `Dung lượng ${fmtBytes(file.size)} vượt giới hạn 10 MB.` };
+    return { valid: false, reason: `Dung lượng ${fmtBytes(file.size)} vượt giới hạn 25 MB.` };
   }
-  return { valid: true };
+  return { valid: true, mime: resolved };
 }
 
 /**

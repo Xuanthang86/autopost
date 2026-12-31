@@ -256,8 +256,8 @@ export function renderSettings({ navigate }) {
         ]),
         el('div', { className: 'row' }, [
           el('button', { type: 'button', className: 'btn', text: 'Xem hướng dẫn trong ứng dụng', onClick: () => navigate('guide') }),
-          el('a', { href: 'huong-dan.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Hướng dẫn minh họa' }),
-          el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Chính sách quyền riêng tư' }),
+          el('a', { href: '/huong-dan.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Hướng dẫn minh họa' }),
+          el('a', { href: '/privacy.html', target: '_blank', rel: 'noopener noreferrer', className: 'btn', text: 'Chính sách quyền riêng tư' }),
         ]),
       ]),
     ])

@@ -1,4 +1,12 @@
-// Client-side Canvas image enhancement pipeline (pure math helper is safe to import in Node tests)
+// Client-side Canvas image enhancement & Facebook Fanpage format normalization pipeline
+// (pure math helper is safe to import in Node tests)
+
+import {
+  inferImageMime,
+  getImageFormatLabel,
+  needsFanpageConversion,
+  getFanpageOutputFormat,
+} from '../utils.js';
 
 const MAX_OUTPUT_DIM = 2048;
 const MIN_TARGET_LONG_SIDE = 1200;
@@ -105,7 +113,6 @@ function analyzeLuminance(imageData) {
   if (!count) return { avgLuma: 128, contrastSpread: 90 };
   const avg = sum / count;
   const variance = Math.max(0, sumSq / count - avg * avg);
-  // Rough span ~ 2.6 * stdDev
   const spread = Math.sqrt(variance) * 2.6;
   return { avgLuma: avg, contrastSpread: spread };
 }
@@ -126,7 +133,6 @@ function applyUnsharpConvolution(ctx, w, h, amount = 0.25) {
   const s = src.data;
   const d = dst.data;
 
-  // Mild 3x3 sharpening kernel blended with original
   const k = amount;
   for (let y = 0; y < h; y++) {
     const rowOff = y * w * 4;
@@ -153,57 +159,98 @@ function applyUnsharpConvolution(ctx, w, h, amount = 0.25) {
   ctx.putImageData(dst, 0, 0);
 }
 
+async function decodeImageSource(file, inputMime) {
+  // SVG renders cleanly through HTMLImageElement; ensure fallback size if missing explicit dimensions
+  const isSvg = inputMime === 'image/svg+xml';
+  if (!isSvg && typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() =>
+        createImageBitmap(file)
+      );
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, cleanup: () => bitmap.close?.() };
+    } catch {
+      // Fall through to HTMLImageElement decoder
+    }
+  }
+
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const imgEl = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('DECODE_FAILED'));
+      img.src = objUrl;
+    });
+    const w = imgEl.naturalWidth || (isSvg ? 1200 : 0);
+    const h = imgEl.naturalHeight || (isSvg ? 1200 : 0);
+    if (!w || !h) {
+      URL.revokeObjectURL(objUrl);
+      throw new Error('DECODE_FAILED');
+    }
+    return { source: imgEl, width: w, height: h, cleanup: () => URL.revokeObjectURL(objUrl) };
+  } catch (err) {
+    URL.revokeObjectURL(objUrl);
+    throw err;
+  }
+}
+
 /**
- * Enhances an image File in-browser using HTML5 Canvas.
- * Returns { file, blob, width, height, size, type, enhanced, qualityNote, originalWidth, originalHeight, originalSize }.
+ * Enhances and/or normalizes an image File in-browser into a Facebook Fanpage–safe format
+ * (JPEG .jpg, PNG .png if alpha transparency exists, or GIF .gif untouched).
+ * Always converts non-Fanpage formats (.webp, .avif, .bmp, .jfif, .tiff, .heic, .heif, .svg)
+ * even when `enhance` is false.
  */
-export async function enhanceImageFile(file) {
+export async function enhanceImageFile(file, { enhance = true } = {}) {
+  const inputMime = inferImageMime(file);
+  const inputLabel = getImageFormatLabel(inputMime, file?.name || '');
+  const mustConvert = needsFanpageConversion(inputMime, file?.name || '');
+
   const fallback = {
     file,
     blob: file,
     width: 0,
     height: 0,
     size: file?.size || 0,
-    type: file?.type || 'image/jpeg',
+    type: inputMime || file?.type || 'image/jpeg',
     enhanced: false,
+    converted: false,
+    convertedFrom: '',
     qualityNote: '',
     originalWidth: 0,
     originalHeight: 0,
     originalSize: file?.size || 0,
+    failedDecode: false,
+    error: '',
   };
 
-  if (
-    !file ||
-    typeof document === 'undefined' ||
-    String(file.type || '').toLowerCase() === 'image/gif'
-  ) {
+  if (!file || typeof document === 'undefined') {
     return fallback;
   }
 
-  let bitmap = null;
-  let imgEl = null;
-  let objUrl = '';
-  let origW = 0;
-  let origH = 0;
-
-  try {
-    if (typeof createImageBitmap === 'function') {
-      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
-      origW = bitmap.width;
-      origH = bitmap.height;
-    } else {
-      objUrl = URL.createObjectURL(file);
-      imgEl = await new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = reject;
-        img.src = objUrl;
-      });
-      origW = imgEl.naturalWidth;
-      origH = imgEl.naturalHeight;
+  // Animated GIFs are already accepted directly by Facebook Graph API
+  if (inputMime === 'image/gif') {
+    try {
+      const decoded = await decodeImageSource(file, inputMime);
+      const dims = { width: decoded.width, height: decoded.height };
+      decoded.cleanup();
+      return {
+        ...fallback,
+        type: 'image/gif',
+        width: dims.width,
+        height: dims.height,
+        originalWidth: dims.width,
+        originalHeight: dims.height,
+        qualityNote: 'Giữ nguyên GIF gốc (hỗ trợ Fanpage)',
+      };
+    } catch {
+      return fallback;
     }
+  }
 
-    if (!origW || !origH) return fallback;
+  let decoded = null;
+  try {
+    decoded = await decodeImageSource(file, inputMime);
+    const { source, width: origW, height: origH } = decoded;
 
     // Step 1: Analyze luminance & alpha on a compact sample canvas
     const sampleScale = Math.min(1, 240 / Math.max(origW, origH));
@@ -213,73 +260,140 @@ export async function enhanceImageFile(file) {
     sampleCanvas.width = sw;
     sampleCanvas.height = sh;
     const sCtx = sampleCanvas.getContext('2d');
-    if (!sCtx) return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
-    sCtx.drawImage(bitmap || imgEl, 0, 0, sw, sh);
+    if (!sCtx) {
+      return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
+    }
+    sCtx.drawImage(source, 0, 0, sw, sh);
     const sampleData = sCtx.getImageData(0, 0, sw, sh);
     const { avgLuma, contrastSpread } = analyzeLuminance(sampleData);
     const hasAlpha = hasAlphaTransparency(sampleData);
 
-    const plan = computeImageEnhancePlan({
-      width: origW,
-      height: origH,
-      type: file.type,
-      avgLuma,
-      contrastSpread,
-    });
-    if (plan.skip) {
+    // If auto-enhance is OFF and format is already Fanpage-safe, keep original bytes untouched
+    if (!enhance && !mustConvert) {
+      return {
+        ...fallback,
+        width: origW,
+        height: origH,
+        originalWidth: origW,
+        originalHeight: origH,
+      };
+    }
+
+    const plan = enhance
+      ? computeImageEnhancePlan({
+          width: origW,
+          height: origH,
+          type: inputMime,
+          avgLuma,
+          contrastSpread,
+        })
+      : {
+          skip: false,
+          targetWidth: Math.max(1, Math.round(origW * Math.min(1, MAX_OUTPUT_DIM / Math.max(origW, origH)))),
+          targetHeight: Math.max(1, Math.round(origH * Math.min(1, MAX_OUTPUT_DIM / Math.max(origW, origH)))),
+          brightness: 1,
+          contrast: 1,
+          saturation: 1,
+          sharpen: 0,
+          resized: Math.max(origW, origH) > MAX_OUTPUT_DIM,
+          notes: [],
+        };
+
+    // Ensure rasterized SVG has crisp display resolution for Facebook
+    let targetW = plan.targetWidth;
+    let targetH = plan.targetHeight;
+    if (inputMime === 'image/svg+xml' && Math.max(targetW, targetH) < MIN_TARGET_LONG_SIDE) {
+      const s = MIN_TARGET_LONG_SIDE / Math.max(targetW, targetH);
+      targetW = Math.round(targetW * s);
+      targetH = Math.round(targetH * s);
+    }
+
+    // Step 2: Render canvas
+    const { type: outType, ext } = getFanpageOutputFormat({ inputMime, hasAlpha });
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = targetW;
+    outCanvas.height = targetH;
+    const ctx = outCanvas.getContext('2d');
+    if (!ctx) {
       return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
     }
 
-    // Step 2: Render resized & color-balanced image
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = plan.targetWidth;
-    outCanvas.height = plan.targetHeight;
-    const ctx = outCanvas.getContext('2d');
-    if (!ctx) return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
+    // White backdrop for transparent sources exported to JPEG so alpha never turns black
+    if (outType === 'image/jpeg') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetW, targetH);
+    }
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    if (typeof ctx.filter === 'string') {
+    if (enhance && typeof ctx.filter === 'string') {
       ctx.filter = `brightness(${plan.brightness}) contrast(${plan.contrast}) saturate(${plan.saturation})`;
     }
-    ctx.drawImage(bitmap || imgEl, 0, 0, plan.targetWidth, plan.targetHeight);
+    ctx.drawImage(source, 0, 0, targetW, targetH);
     ctx.filter = 'none';
 
-    // Step 3: Subtle unsharp mask for crisp flower details
-    applyUnsharpConvolution(ctx, plan.targetWidth, plan.targetHeight, plan.sharpen);
+    // Step 3: Subtle sharpening only when quality enhancement is enabled
+    if (enhance && plan.sharpen > 0) {
+      applyUnsharpConvolution(ctx, targetW, targetH, plan.sharpen);
+    }
 
-    // Step 4: Choose crisp output format (keep PNG if alpha transparency exists, else JPEG 0.92 or WebP)
-    const inputMime = String(file.type || '').toLowerCase();
-    const outType = hasAlpha ? 'image/png' : inputMime === 'image/webp' ? 'image/webp' : 'image/jpeg';
+    // Step 4: Export strictly in Facebook Fanpage–compatible format (JPEG q=0.92 or PNG)
     const quality = outType === 'image/png' ? undefined : 0.92;
-
     const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, outType, quality));
     if (!blob) {
       return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
     }
 
-    const baseName = (file.name || 'image').replace(/\.[^.]+$/, '');
-    const ext = outType === 'image/png' ? 'png' : outType === 'image/webp' ? 'webp' : 'jpg';
-    const outName = file.name && file.type === outType ? file.name : `${baseName}.${ext}`;
-    const enhancedFile = new File([blob], outName, { type: outType, lastModified: file.lastModified || Date.now() });
+    const baseName = (file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
+    const outName = `${baseName}.${ext}`;
+    const outFile = new File([blob], outName, { type: outType, lastModified: file.lastModified || Date.now() });
+
+    const outLabel = ext === 'png' ? 'PNG' : 'JPG';
+    const converted = mustConvert || inputMime !== outType;
+    const convertedFrom = converted ? `${inputLabel} → ${outLabel}` : '';
+    const noteParts = [];
+    if (convertedFrom) noteParts.push(convertedFrom);
+    if (enhance) noteParts.push(...plan.notes);
+    else if (plan.resized) noteParts.push(`Chuẩn hóa ${MAX_OUTPUT_DIM}px`);
 
     return {
-      file: enhancedFile,
-      blob: enhancedFile,
-      width: plan.targetWidth,
-      height: plan.targetHeight,
+      file: outFile,
+      blob: outFile,
+      width: targetW,
+      height: targetH,
       size: blob.size,
       type: outType,
-      enhanced: true,
-      qualityNote: plan.notes.join(' · ') || 'Đã tối ưu',
+      enhanced: Boolean(enhance),
+      converted,
+      convertedFrom,
+      qualityNote: noteParts.join(' · ') || 'Chuẩn Fanpage',
       originalWidth: origW,
       originalHeight: origH,
       originalSize: file.size || 0,
+      failedDecode: false,
+      error: '',
     };
   } catch {
-    return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
+    if (inputMime === 'image/heic' || inputMime === 'image/heif') {
+      return {
+        ...fallback,
+        failedDecode: true,
+        error: `Trình duyệt hiện tại chưa đọc được định dạng ${inputLabel}. Vui lòng mở bằng Safari hoặc chuyển sang JPG/PNG trước khi tải lên.`,
+      };
+    }
+    if (mustConvert) {
+      return {
+        ...fallback,
+        failedDecode: true,
+        error: `Không thể chuyển đổi định dạng ${inputLabel} sang JPG/PNG để dùng trên Fanpage. Vui lòng lưu lại dưới dạng JPG hoặc PNG.`,
+      };
+    }
+    return {
+      ...fallback,
+      failedDecode: true,
+      error: 'Không đọc được tệp ảnh này. Tệp có thể bị lỗi hoặc sai định dạng.',
+    };
   } finally {
-    if (bitmap && typeof bitmap.close === 'function') bitmap.close();
-    if (objUrl) URL.revokeObjectURL(objUrl);
+    if (decoded) decoded.cleanup();
   }
 }

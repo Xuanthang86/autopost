@@ -41,7 +41,7 @@ app.use(
   })
 );
 
-const SPA_ROUTES = [
+const SPA_ROUTES = new Set([
   '/',
   '/overview',
   '/connect',
@@ -56,15 +56,23 @@ const SPA_ROUTES = [
   '/activity',
   '/settings',
   '/guide',
-];
-
-app.get(SPA_ROUTES, (_req, res) => {
-  res.sendFile(path.join(ROOT_DIR, 'index.html'));
-});
+]);
 
 // Unknown API routes return JSON 404
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Không tìm thấy API được yêu cầu.' });
+});
+
+// SPA History API fallback: serve index.html for clean routes, trailing slashes, and unknown non-asset paths
+app.get('*', (req, res) => {
+  const cleanPath = (req.path || '/').replace(/\/+$/, '') || '/';
+  const isKnownSpaRoute = SPA_ROUTES.has(cleanPath.toLowerCase());
+  const looksLikeFile = /\.[a-z0-9]{1,10}$/i.test(cleanPath);
+
+  if (!isKnownSpaRoute && looksLikeFile) {
+    return res.status(404).end();
+  }
+  return res.sendFile(path.join(ROOT_DIR, 'index.html'));
 });
 
 app.listen(PORT, '0.0.0.0', () => {

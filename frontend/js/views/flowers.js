@@ -37,6 +37,10 @@ import {
   fmtDateTimeVN,
   fmtDayVN,
   fmtDMY,
+  fmtBytes,
+  IMAGE_FILE_ACCEPT,
+  getImageFormatLabel,
+  needsFanpageConversion,
   getPostStatusMeta,
   parseHours,
   icon,
@@ -302,24 +306,36 @@ export function renderFlowers({ navigate }) {
   );
 
   // Panel 2: Upload & Manage Category Media Pool
-  const unenhancedCatMedia = categoryMedia.filter((m) => !m.enhanced && String(m.type || '').toLowerCase() !== 'image/gif');
+  const unenhancedCatMedia = categoryMedia.filter((m) => {
+    const mime = String(m.type || '').toLowerCase();
+    if (mime === 'image/gif') return false;
+    return !m.enhanced || needsFanpageConversion(m.type, m.name);
+  });
   const uploadPoolInput = el('input', {
     type: 'file',
-    accept: 'image/jpeg,image/png,image/webp,image/gif',
+    accept: IMAGE_FILE_ACCEPT,
     multiple: true,
     hidden: true,
     onChange: async (e) => {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
       const shouldEnhance = state.settings.autoEnhanceImages !== false;
-      if (shouldEnhance) {
-        toast(`Đang xử lý & tăng chất lượng ${files.length} ảnh…`, 'info', 4000);
-      }
-      const { added, rejected, enhancedCount } = await addMediaFiles(files, activeCat, { autoEnhance: shouldEnhance });
+      toast(`Đang xử lý & chuẩn hóa định dạng Fanpage cho ${files.length} ảnh…`, 'info', 4500);
+      const { added, rejected, enhancedCount, convertedCount } = await addMediaFiles(files, activeCat, {
+        autoEnhance: shouldEnhance,
+      });
+      const details = [];
+      if (convertedCount) details.push(`chuẩn hóa ${convertedCount} ảnh sang JPG/PNG`);
+      if (enhancedCount) details.push(`tối ưu ${enhancedCount} ảnh`);
+      const detailText = details.length ? ` (${details.join(', ')})` : '';
       if (rejected.length) {
-        toast(`Đã tải ${added.length} ảnh${enhancedCount ? ` (tối ưu ${enhancedCount} ảnh)` : ''} vào "${activeCat}". Bỏ qua ${rejected.length} tệp không hợp lệ.`, 'warn', 6500);
+        toast(
+          `Đã tải ${added.length} ảnh${detailText} vào "${activeCat}". Từ chối ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason})`,
+          'warn',
+          8000
+        );
       } else {
-        toast(`Đã tải ${added.length} ảnh${enhancedCount ? ` và tự động tăng chất lượng ${enhancedCount} ảnh` : ''} vào danh mục "${activeCat}".`, 'ok', 5500);
+        toast(`Đã tải ${added.length} ảnh${detailText} vào danh mục "${activeCat}".`, 'ok', 6000);
       }
       e.target.value = '';
     },
@@ -329,17 +345,23 @@ export function renderFlowers({ navigate }) {
     type: 'button',
     className: 'btn btn-sm',
     disabled: !unenhancedCatMedia.length,
-    text: unenhancedCatMedia.length ? `Tăng chất lượng (${unenhancedCatMedia.length})` : 'Ảnh đã tối ưu',
+    text: unenhancedCatMedia.length ? `Tối ưu & chuẩn hóa FB (${unenhancedCatMedia.length})` : 'Ảnh đã chuẩn FB',
     onClick: async () => {
       enhanceCatBtn.disabled = true;
       enhanceCatBtn.textContent = 'Đang xử lý…';
       try {
-        const { updated } = await enhanceExistingMedia(unenhancedCatMedia.map((m) => m.id), {
+        const { updated, converted } = await enhanceExistingMedia(unenhancedCatMedia.map((m) => m.id), {
           onProgress: (cur, total) => {
-            enhanceCatBtn.textContent = `Đang tối ưu ${cur}/${total}…`;
+            enhanceCatBtn.textContent = `Đang xử lý ${cur}/${total}…`;
           },
         });
-        toast(updated ? `Đã tăng chất lượng ${updated} ảnh trong danh mục "${activeCat}".` : 'Không có ảnh nào cần xử lý.', updated ? 'ok' : 'info', 5500);
+        toast(
+          updated
+            ? `Đã tối ưu ${updated} ảnh${converted ? ` (chuẩn hóa ${converted} ảnh sang JPG/PNG)` : ''} trong "${activeCat}".`
+            : 'Không có ảnh nào cần xử lý.',
+          updated ? 'ok' : 'info',
+          6000
+        );
       } finally {
         emit('flower');
       }
@@ -437,7 +459,7 @@ export function renderFlowers({ navigate }) {
       el('div', { className: 'panel-head', style: 'margin-bottom:8px;' }, [
         el('div', {}, [
           el('h2', { className: 'panel-title', text: `2. Kho ảnh danh mục "${activeCat}" (${categoryMedia.length} ảnh)` }),
-          el('p', { className: 'panel-desc', text: 'Tải lên hàng loạt ảnh hoa (ví dụ 20 hoặc 50 ảnh). Hệ thống tự động nâng độ nét, cân sáng và tối ưu chuẩn Facebook trước khi phân phối vào bài đăng.' }),
+          el('p', { className: 'panel-desc', text: 'Hỗ trợ mọi đuôi ảnh phổ biến (JPG, JPEG, JFIF, PNG, WebP, GIF, BMP, AVIF, TIFF, HEIC, SVG ≤ 25 MB). Hệ thống tự động chuẩn hóa sang JPG/PNG chuẩn Fanpage và cho phép xem trực tiếp từng ảnh.' }),
         ]),
         el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
           enhanceCatBtn,
@@ -459,7 +481,7 @@ export function renderFlowers({ navigate }) {
             emit('flower');
           },
         }),
-        'Tự động tăng chất lượng ảnh khi tải lên (nâng nét, cân sáng & tối ưu màu sắc)',
+        'Tự động tăng chất lượng ảnh khi tải lên (nâng nét, cân sáng & tối ưu màu sắc; mọi ảnh vẫn được tự động chuyển về định dạng chuẩn Fanpage)',
       ]),
       sharedSiblings.length
         ? el('div', {
@@ -477,8 +499,32 @@ export function renderFlowers({ navigate }) {
               { className: 'pool-grid' },
               shownMedia.map((m) => {
                 const url = getMediaObjectUrl(m.id);
-                return el('div', { className: 'thumb-item' }, [
-                  el('img', { src: url, alt: m.name, loading: 'lazy', onClick: () => openLightbox(url, m.name) }),
+                const fmtLabel = getImageFormatLabel(m.type, m.name);
+                const needsConv = needsFanpageConversion(m.type, m.name);
+                const thumbBox = el('div', { className: 'thumb-item' });
+                const img = el('img', {
+                  src: url,
+                  alt: m.name,
+                  loading: 'lazy',
+                  title: `${m.name}${m.convertedFrom ? ` (${m.convertedFrom})` : ''}${m.width ? ` · ${m.width}×${m.height}` : ''}`,
+                  onClick: () => openLightbox(url, `${m.name}${m.convertedFrom ? ` · ${m.convertedFrom}` : ''}${m.width ? ` · ${m.width}×${m.height}px` : ''}`),
+                  onError: () => {
+                    img.remove();
+                    thumbBox.insertBefore(
+                      el('div', { className: 'thumb-broken', text: `Không xem được (${fmtLabel})` }),
+                      thumbBox.firstChild
+                    );
+                  },
+                });
+                thumbBox.appendChild(img);
+                thumbBox.appendChild(
+                  el('span', {
+                    className: `thumb-fmt-tag${needsConv ? ' warn' : ''}`,
+                    text: m.convertedFrom ? m.convertedFrom.replace(/\s+/g, '') : fmtLabel,
+                    title: needsConv ? 'Cần bấm "Tối ưu & chuẩn hóa FB" để chuyển sang JPG/PNG' : 'Định dạng tương thích Fanpage',
+                  })
+                );
+                thumbBox.appendChild(
                   el('button', {
                     type: 'button',
                     className: 'thumb-del',
@@ -494,6 +540,16 @@ export function renderFlowers({ navigate }) {
                       });
                       if (ok) await deleteMediaItem(m.id);
                     },
+                  })
+                );
+
+                return el('div', { className: 'pool-card' }, [
+                  thumbBox,
+                  el('div', { className: 'pool-card-name', text: m.name, title: m.name }),
+                  el('div', {
+                    className: 'pool-card-meta mono',
+                    text: m.width ? `${m.width}×${m.height} · ${fmtBytes(m.size)}` : fmtBytes(m.size),
+                    title: m.qualityNote || (needsConv ? 'Nên chuẩn hóa sang JPG/PNG' : 'Chuẩn Fanpage'),
                   }),
                 ]);
               })
@@ -1709,14 +1765,19 @@ export function renderFlowers({ navigate }) {
                   'Thêm ảnh',
                   el('input', {
                     type: 'file',
-                    accept: 'image/jpeg,image/png,image/webp,image/gif',
+                    accept: IMAGE_FILE_ACCEPT,
                     multiple: true,
                     hidden: true,
                     onChange: async (e) => {
-                      const { added, rejected } = await addMediaFiles(e.target.files, activeCat);
+                      const { added, rejected, convertedCount } = await addMediaFiles(e.target.files, activeCat);
                       added.forEach((m) => p.fileIds.push(m.id));
                       savePosts();
-                      if (rejected.length) toast(`Bỏ qua ${rejected.length} tệp không hợp lệ.`, 'warn');
+                      if (rejected.length) {
+                        toast(`Đã thêm ${added.length} ảnh. Bỏ qua ${rejected.length} tệp: ${rejected[0].name} (${rejected[0].reason})`, 'warn', 7000);
+                      } else if (convertedCount) {
+                        toast(`Đã thêm ${added.length} ảnh (chuẩn hóa ${convertedCount} ảnh sang JPG/PNG).`, 'ok');
+                      }
+                      e.target.value = '';
                       emit('flower');
                     },
                   }),

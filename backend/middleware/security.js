@@ -29,7 +29,7 @@ export function blockSensitiveFiles(req, res, next) {
   }
 
   const blockedPatterns = [
-    /^\/(server\.js|package\.json|package-lock\.json|bun\.lock|bun\.lockb|yarn\.lock|pnpm-lock\.yaml|metadata\.json|README\.md|walkthrough\.md|\.gitignore|\.env)/i,
+    /^\/(server\.js|package\.json|package-lock\.json|bun\.lock|bun\.lockb|yarn\.lock|pnpm-lock\.yaml|metadata\.json|README\.md|walkthrough\.md|_redirects|_headers|\.gitignore|\.env)/i,
     /^\/(backend|tests|node_modules)(\/|$)/i,
     /\/\.[^/]+/,
   ];

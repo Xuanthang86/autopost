@@ -5,6 +5,10 @@ import {
   extractPostIndexFromFilename,
   validateScheduleTime,
   validateImageFile,
+  inferImageMime,
+  getImageFormatLabel,
+  needsFanpageConversion,
+  getFanpageOutputFormat,
   parseHours,
   parseAiBatchOutput,
   encodeStyled,
@@ -43,10 +47,19 @@ test('validateScheduleTime enforces Meta 10-minute to 29-day window', () => {
   assert.equal(validateScheduleTime('invalid', base).valid, false);
 });
 
-test('validateImageFile rejects unsupported MIME types and oversized files', () => {
-  assert.equal(validateImageFile({ type: 'image/jpeg', size: 1024 }).valid, true);
-  assert.equal(validateImageFile({ type: 'image/svg+xml', size: 1024 }).valid, false);
-  assert.equal(validateImageFile({ type: 'image/png', size: 15 * 1024 * 1024 }).valid, false);
+test('validateImageFile accepts all supported image formats/extensions and rejects non-images or oversized files', () => {
+  assert.equal(validateImageFile({ name: 'a.jpg', type: 'image/jpeg', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'b.jfif', type: '', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'c.webp', type: 'image/webp', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'd.heic', type: 'application/octet-stream', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'e.avif', type: 'image/avif', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'f.bmp', type: 'image/bmp', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'g.tiff', type: 'image/tiff', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'h.svg', type: 'image/svg+xml', size: 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'i.png', type: 'image/png', size: 15 * 1024 * 1024 }).valid, true);
+  assert.equal(validateImageFile({ name: 'bad.pdf', type: 'application/pdf', size: 1024 }).valid, false);
+  assert.equal(validateImageFile({ name: 'bad.exe', type: '', size: 1024 }).valid, false);
+  assert.equal(validateImageFile({ name: 'huge.png', type: 'image/png', size: 26 * 1024 * 1024 }).valid, false);
 });
 
 test('parseHours validates and sorts HH:mm strings', () => {
@@ -598,3 +611,45 @@ test('Hoa cưới & tình yêu and Hoa sinh nhật share photo pools when enable
   assert.equal(bothSiblings.assignments[0].length, 3);
   assert.equal(new Set(bothSiblings.assignments[0]).size, 3);
 });
+
+test('inferImageMime, needsFanpageConversion, and getFanpageOutputFormat normalize extensions for Facebook Fanpage', () => {
+  assert.equal(inferImageMime({ name: 'photo.jfif', type: '' }), 'image/jpeg');
+  assert.equal(inferImageMime({ name: 'IMG_1001.HEIC', type: 'application/octet-stream' }), 'image/heic');
+  assert.equal(inferImageMime({ name: 'flower.tif', type: '' }), 'image/tiff');
+  assert.equal(inferImageMime({ name: 'pic.webp', type: 'image/webp' }), 'image/webp');
+  assert.equal(getImageFormatLabel('image/jpeg', 'a.jfif'), 'JFIF');
+  assert.equal(getImageFormatLabel('image/heic', 'a.heic'), 'HEIC');
+
+  assert.equal(needsFanpageConversion('image/jpeg', 'a.jpg'), false);
+  assert.equal(needsFanpageConversion('image/png', 'a.png'), false);
+  assert.equal(needsFanpageConversion('image/gif', 'a.gif'), false);
+  assert.equal(needsFanpageConversion('image/jpeg', 'a.jfif'), true);
+  assert.equal(needsFanpageConversion('image/webp', 'a.webp'), true);
+  assert.equal(needsFanpageConversion('image/avif', 'a.avif'), true);
+  assert.equal(needsFanpageConversion('image/bmp', 'a.bmp'), true);
+  assert.equal(needsFanpageConversion('image/heic', 'a.heic'), true);
+  assert.equal(needsFanpageConversion('image/svg+xml', 'a.svg'), true);
+
+  assert.deepEqual(getFanpageOutputFormat({ inputMime: 'image/webp', hasAlpha: false }), { type: 'image/jpeg', ext: 'jpg' });
+  assert.deepEqual(getFanpageOutputFormat({ inputMime: 'image/webp', hasAlpha: true }), { type: 'image/png', ext: 'png' });
+  assert.deepEqual(getFanpageOutputFormat({ inputMime: 'image/heic', hasAlpha: false }), { type: 'image/jpeg', ext: 'jpg' });
+  assert.deepEqual(getFanpageOutputFormat({ inputMime: 'image/svg+xml', hasAlpha: true }), { type: 'image/png', ext: 'png' });
+  assert.deepEqual(getFanpageOutputFormat({ inputMime: 'image/gif', hasAlpha: true }), { type: 'image/gif', ext: 'gif' });
+});
+
+test('blockSensitiveFiles blocks _redirects and _headers', () => {
+  const check = (path) => {
+    let status = 200;
+    let passed = false;
+    blockSensitiveFiles(
+      { path },
+      { status(code) { status = code; return { end() {} }; } },
+      () => { passed = true; }
+    );
+    return { status, passed };
+  };
+  assert.equal(check('/_redirects').status, 404);
+  assert.equal(check('/_headers').status, 404);
+  assert.equal(check('/composer').passed, true);
+});
+
