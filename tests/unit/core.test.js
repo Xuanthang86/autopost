@@ -525,3 +525,76 @@ test('distributeMultiCategoryMediaToPosts balances photos across all assigned ca
   assert.equal(p2.filter((id) => id.startsWith('h')).length, 2);
   assert.equal(p2.filter((id) => id.startsWith('f')).length, 2);
 });
+
+import { getRelatedPhotoCategories } from '../../frontend/js/utils.js';
+
+test('Hoa cưới & tình yêu and Hoa sinh nhật share photo pools when enabled', () => {
+  assert.deepEqual(getRelatedPhotoCategories('Hoa cưới & tình yêu'), ['Hoa sinh nhật']);
+  assert.deepEqual(getRelatedPhotoCategories('Hoa sinh nhật'), ['Hoa cưới & tình yêu']);
+  assert.deepEqual(getRelatedPhotoCategories('Hoa khai trương'), []);
+
+  const mediaByCategory = {
+    'Hoa cưới & tình yêu': ['w1', 'w2'],
+    'Hoa sinh nhật': ['b1', 'b2'],
+    'Giỏ quà trái cây': ['f1', 'f2'],
+    'Hoa viếng': ['v1', 'v2'],
+  };
+
+  // Single-category Hoa sinh nhật draws from BOTH Hoa sinh nhật & Hoa cưới & tình yêu (4 total)
+  const sharedRes = distributeMultiCategoryMediaToPosts({
+    posts: [{ categories: ['Hoa sinh nhật'] }],
+    mediaByCategory,
+    minPerPost: 4,
+    maxPerPost: 4,
+    cycle: false,
+    shuffle: false,
+    useSharedCategoryPools: true,
+  });
+  assert.equal(sharedRes.assignments[0].length, 4);
+  assert.ok(sharedRes.assignments[0].includes('w1'));
+  assert.ok(sharedRes.assignments[0].includes('b1'));
+  assert.ok(!sharedRes.assignments[0].includes('v1'));
+
+  // When disabled, it only draws from Hoa sinh nhật (2 total)
+  const isolatedRes = distributeMultiCategoryMediaToPosts({
+    posts: [{ categories: ['Hoa sinh nhật'] }],
+    mediaByCategory,
+    minPerPost: 4,
+    maxPerPost: 4,
+    cycle: false,
+    shuffle: false,
+    useSharedCategoryPools: false,
+  });
+  assert.deepEqual(isolatedRes.assignments[0], ['b1', 'b2']);
+
+  // Combined multi-category post ['Hoa cưới & tình yêu', 'Giỏ quà trái cây'] balances shared flower pool + fruit
+  const comboRes = distributeMultiCategoryMediaToPosts({
+    posts: [{ categories: ['Hoa cưới & tình yêu', 'Giỏ quà trái cây'] }],
+    mediaByCategory,
+    minPerPost: 4,
+    maxPerPost: 4,
+    cycle: false,
+    shuffle: false,
+    useSharedCategoryPools: true,
+  });
+  assert.equal(comboRes.assignments[0].length, 4);
+  assert.equal(comboRes.assignments[0].filter((id) => id.startsWith('f')).length, 2);
+  assert.equal(comboRes.assignments[0].filter((id) => id.startsWith('w') || id.startsWith('b')).length, 2);
+
+  // If post lists BOTH sibling categories, it treats them as ONE merged pool (no double-draw bias)
+  const bothSiblings = distributeMultiCategoryMediaToPosts({
+    posts: [{ categories: ['Hoa cưới & tình yêu', 'Hoa sinh nhật'] }],
+    mediaByCategory: {
+      'Hoa cưới & tình yêu': ['w1', 'w2'],
+      'Hoa sinh nhật': ['b1'],
+    },
+    minPerPost: 3,
+    maxPerPost: 3,
+    cycle: false,
+    shuffle: false,
+    useSharedCategoryPools: true,
+  });
+  assert.equal(bothSiblings.missingCategoryPosts, 0);
+  assert.equal(bothSiblings.assignments[0].length, 3);
+  assert.equal(new Set(bothSiblings.assignments[0]).size, 3);
+});

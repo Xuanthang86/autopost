@@ -332,6 +332,7 @@ export function renderComposer({ navigate }) {
                 maxPerPost: max,
                 cycle: true,
                 shuffle: true,
+                useSharedCategoryPools: state.flower.shareSimilarPools !== false,
               });
               let imgCount = 0;
               targets.forEach((p, i) => {

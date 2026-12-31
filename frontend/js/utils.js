@@ -68,6 +68,28 @@ export const LEGACY_REMOVED_FLOWER_CATEGORIES = new Set([
   'Hoa lễ & sự kiện',
 ]);
 
+// Categories with visually similar flower styles that can share the same photo pool
+export const SHARED_PHOTO_CATEGORY_GROUPS = [
+  ['Hoa cưới & tình yêu', 'Hoa sinh nhật'],
+];
+
+/**
+ * Returns sibling category names that share photos with the given category.
+ */
+export function getRelatedPhotoCategories(category) {
+  const target = String(category || '').trim();
+  if (!target) return [];
+  const related = new Set();
+  for (const group of SHARED_PHOTO_CATEGORY_GROUPS) {
+    if (group.includes(target)) {
+      for (const item of group) {
+        if (item !== target) related.add(item);
+      }
+    }
+  }
+  return [...related];
+}
+
 export const AI_LABELS = {
   gemini: 'Google Gemini',
   openai: 'OpenAI (ChatGPT)',
@@ -540,6 +562,7 @@ export function distributeMultiCategoryMediaToPosts({
   poolLimit = 0,
   cycle = true,
   shuffle = true,
+  useSharedCategoryPools = true,
   rng = Math.random,
 } = {}) {
   const min = Math.max(1, Number.parseInt(minPerPost, 10) || 1);
@@ -587,6 +610,27 @@ export function distributeMultiCategoryMediaToPosts({
     return mediaByCategory[cat] || [];
   };
 
+  // Resolves a category's pool key & IDs, optionally merging sibling shared categories
+  // (e.g. "Hoa cưới & tình yêu" <-> "Hoa sinh nhật") into one shared pool without double-counting.
+  const resolvePoolDescriptor = (cat) => {
+    if (!useSharedCategoryPools) {
+      return { key: cat, label: cat, ids: getRawIds(cat) };
+    }
+    const siblings = getRelatedPhotoCategories(cat);
+    if (!siblings.length) {
+      return { key: cat, label: cat, ids: getRawIds(cat) };
+    }
+    const groupMembers = [cat, ...siblings].sort();
+    const groupKey = `shared:${groupMembers.join('|')}`;
+    const combinedIds = [];
+    for (const member of groupMembers) {
+      for (const id of getRawIds(member)) {
+        if (!combinedIds.includes(id)) combinedIds.push(id);
+      }
+    }
+    return { key: groupKey, label: groupMembers.join(' / '), ids: combinedIds };
+  };
+
   const usedUnique = new Set();
   const assignments = [];
   const usedCatsByPost = [];
@@ -599,14 +643,19 @@ export function distributeMultiCategoryMediaToPosts({
     const post = posts[i] || {};
     const cats = getPostCategories(post);
     const activePools = [];
+    const seenPoolKeys = new Set();
 
     for (const cat of cats) {
-      const pool = getPool(cat, getRawIds(cat));
-      if (pool.length) activePools.push(cat);
+      const desc = resolvePoolDescriptor(cat);
+      if (seenPoolKeys.has(desc.key)) continue;
+      seenPoolKeys.add(desc.key);
+      const pool = getPool(desc.key, desc.ids);
+      if (pool.length) activePools.push(desc);
     }
 
     if (cats.length >= 2) multiCategoryPosts++;
-    if (cats.length && activePools.length < cats.length) missingCategoryPosts++;
+    const distinctPoolKeys = new Set(cats.map((c) => resolvePoolDescriptor(c).key)).size;
+    if (cats.length && activePools.length < distinctPoolKeys) missingCategoryPosts++;
 
     const rawTarget = min === max ? min : min + Math.floor(rng() * (max - min + 1));
     const picked = [];
@@ -618,14 +667,14 @@ export function distributeMultiCategoryMediaToPosts({
       let stall = 0;
       let cursor = 0;
       while (picked.length < rawTarget && stall < activePools.length) {
-        const catKey = activePools[cursor % activePools.length];
+        const desc = activePools[cursor % activePools.length];
         cursor++;
-        const id = drawFrom(catKey, pickedSet);
+        const id = drawFrom(desc.key, pickedSet);
         if (id) {
           picked.push(id);
           pickedSet.add(id);
           usedUnique.add(id);
-          postCatsUsed.add(catKey);
+          postCatsUsed.add(desc.label);
           stall = 0;
         } else {
           stall++;

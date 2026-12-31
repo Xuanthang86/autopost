@@ -86,6 +86,7 @@ export const state = {
     replaceExisting: true,
     stripInternalMeta: true,
     autoClassifyOnImport: true,
+    shareSimilarPools: true,
     scheduleMode: 'consecutive', // 'consecutive' | 'custom_days'
     scheduleDays: 30,
     postsPerDay: 2,

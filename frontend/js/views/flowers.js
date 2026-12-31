@@ -25,6 +25,7 @@ import {
   parseStructuredPosts,
   distributeMediaToPosts,
   distributeMultiCategoryMediaToPosts,
+  getRelatedPhotoCategories,
   classifyPostCategories,
   getPostCategories,
   formatPostCategories,
@@ -96,6 +97,15 @@ export function renderFlowers({ navigate }) {
   const editablePosts = categoryPosts.filter((p) => !p.done && p.status !== 'sending' && !p.ref);
   const readyPosts = categoryPosts.filter((p) => isPostEligibleToSend(p).ok);
   const categoryMedia = activeCat ? state.media.filter((m) => m.group === activeCat) : [];
+  const sharedSiblings = activeCat
+    ? getRelatedPhotoCategories(activeCat).filter((c) => state.flowerCategories.includes(c))
+    : [];
+  const sharedSiblingMedia = sharedSiblings.length
+    ? state.media.filter((m) => sharedSiblings.includes(m.group))
+    : [];
+  const shareEnabled = state.flower.shareSimilarPools !== false;
+  const availablePoolCount =
+    shareEnabled && sharedSiblings.length ? categoryMedia.length + sharedSiblingMedia.length : categoryMedia.length;
   const postsWithFileDates = editablePosts.filter((p) => p.sourceDate).length;
   const multiCatPostsInView = editablePosts.filter((p) => getPostCategories(p).length >= 2).length;
 
@@ -451,6 +461,15 @@ export function renderFlowers({ navigate }) {
         }),
         'Tự động tăng chất lượng ảnh khi tải lên (nâng nét, cân sáng & tối ưu màu sắc)',
       ]),
+      sharedSiblings.length
+        ? el('div', {
+            className: 'notice info',
+            style: 'margin-bottom:8px;font-size:13px;',
+            text: shareEnabled
+              ? `Đang dùng chung kho ảnh với "${sharedSiblings.join(', ')}" (${sharedSiblingMedia.length} ảnh bổ sung · tổng ${availablePoolCount} ảnh khả dụng).`
+              : `Có thể bật dùng chung ${sharedSiblingMedia.length} ảnh từ "${sharedSiblings.join(', ')}" ở mục 4.`,
+          })
+        : null,
       categoryMedia.length
         ? [
             el(
@@ -761,12 +780,12 @@ export function renderFlowers({ navigate }) {
 
   // Panel 4: Auto Distribute Images + Auto Schedule (1 or 2 posts/day with golden hours)
   const poolLimitNum = Math.max(0, Number.parseInt(state.flower.poolLimit, 10) || 0);
-  const effectivePoolSize = poolLimitNum > 0 ? Math.min(poolLimitNum, categoryMedia.length) : categoryMedia.length;
-  const distPreviewText = !categoryMedia.length
+  const effectivePoolSize = poolLimitNum > 0 ? Math.min(poolLimitNum, availablePoolCount) : availablePoolCount;
+  const distPreviewText = !availablePoolCount
     ? 'Chưa có ảnh trong kho để chia. Hãy tải ảnh ở mục 2.'
     : !editablePosts.length
       ? 'Chưa có bài viết chưa đăng nào trong danh mục. Hãy tải file bài đăng ở mục 3.'
-      : `Sẵn sàng tự động sắp xếp ảnh từ ${effectivePoolSize}/${categoryMedia.length} ảnh cho ${editablePosts.length} bài viết (mỗi bài ${minVal === maxVal ? minVal : `${minVal}–${maxVal}`} ảnh, không trùng ảnh trong cùng 1 bài).`;
+      : `Sẵn sàng tự động sắp xếp ảnh từ ${effectivePoolSize}/${availablePoolCount} ảnh${shareEnabled && sharedSiblings.length && sharedSiblingMedia.length ? ` (gồm ${categoryMedia.length} ảnh "${activeCat}" + ${sharedSiblingMedia.length} ảnh "${sharedSiblings.join(', ')}")` : ''} cho ${editablePosts.length} bài viết (mỗi bài ${minVal === maxVal ? minVal : `${minVal}–${maxVal}`} ảnh, không trùng ảnh trong cùng 1 bài).`;
 
   const applyDistribution = () => {
     if (!editablePosts.length) {
@@ -791,9 +810,15 @@ export function renderFlowers({ navigate }) {
       mediaByCat[c] = state.media.filter((m) => m.group === c).map((m) => m.id);
     });
     const hasAnyRelevantMedia = targets.some((p) =>
-      getPostCategories(p).some((c) => (mediaByCat[c] || []).length > 0)
+      getPostCategories(p).some((c) => {
+        if ((mediaByCat[c] || []).length > 0) return true;
+        if (shareEnabled) {
+          return getRelatedPhotoCategories(c).some((sib) => (mediaByCat[sib] || []).length > 0);
+        }
+        return false;
+      })
     );
-    if (!hasAnyRelevantMedia && !categoryMedia.length) {
+    if (!hasAnyRelevantMedia && !availablePoolCount) {
       toast('Hãy tải ảnh vào danh mục hoa (và danh mục liên quan như Giỏ quà trái cây) trước khi sắp xếp.', 'warn');
       return;
     }
@@ -806,6 +831,7 @@ export function renderFlowers({ navigate }) {
       poolLimit: limit,
       cycle: state.flower.cycle,
       shuffle: state.flower.shuffle,
+      useSharedCategoryPools: shareEnabled,
     });
 
     targets.forEach((p, i) => {
@@ -1015,6 +1041,17 @@ export function renderFlowers({ navigate }) {
               },
             }),
             'Thay thế ảnh cũ của các bài chưa đăng',
+          ]),
+          el('label', { className: 'chk' }, [
+            el('input', {
+              type: 'checkbox',
+              checked: shareEnabled,
+              onChange: (e) => {
+                state.flower.shareSimilarPools = e.target.checked;
+                emit('flower');
+              },
+            }),
+            'Dùng chung kho ảnh giữa "Hoa cưới & tình yêu" và "Hoa sinh nhật"',
           ]),
         ]),
         el('div', { className: 'notice info', style: 'margin-bottom:12px;font-size:13px;', text: distPreviewText }),
@@ -1514,6 +1551,7 @@ export function renderFlowers({ navigate }) {
           poolLimit: limit,
           cycle: true,
           shuffle: true,
+          useSharedCategoryPools: shareEnabled,
         });
         p.fileIds = res.assignments[0] || [];
         const usedCats = (res.usedCatsByPost[0] || []).join(' + ');
