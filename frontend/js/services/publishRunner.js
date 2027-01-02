@@ -3,7 +3,10 @@ import { publishPostToPage } from './facebookService.js';
 import { el, fmtDateTimeVN, validateScheduleTime } from '../utils.js';
 import { openModal, toast } from '../components/ui.js';
 
+const ACTIVE_JOBS_KEY = 'autopost_active_publish_jobs_v1';
 const inFlightPairs = new Set(); // Guard against duplicate submissions per (postId, pageId)
+const activePollers = new Set();
+let backendProbeCache = { checked: false, available: false, checkedAt: 0 };
 
 export function isPostEligibleToSend(post) {
   if (!post || post.status === 'canceled' || post.status === 'published' || post.status === 'scheduled_meta' || post.status === 'sending') {
@@ -21,7 +24,164 @@ export function isPostEligibleToSend(post) {
   return { ok: true };
 }
 
-export function openSendConfirmation({ postsToSend, navigate }) {
+function loadSavedJobReceipts() {
+  try {
+    const raw = localStorage.getItem(ACTIVE_JOBS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => x && x.jobId && x.jobToken) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveJobReceipts(list) {
+  try {
+    if (!list.length) localStorage.removeItem(ACTIVE_JOBS_KEY);
+    else localStorage.setItem(ACTIVE_JOBS_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+function addJobReceipt(receipt) {
+  const list = loadSavedJobReceipts().filter((x) => x.jobId !== receipt.jobId);
+  list.push(receipt);
+  saveJobReceipts(list);
+}
+
+function removeJobReceipt(jobId) {
+  const list = loadSavedJobReceipts().filter((x) => x.jobId !== jobId);
+  saveJobReceipts(list);
+}
+
+async function checkBackgroundBackendAvailable({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && backendProbeCache.checked && now - backendProbeCache.checkedAt < 60_000) {
+    return backendProbeCache.available;
+  }
+  try {
+    const res = await fetch('/api/health', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(2500),
+    });
+    const ct = res.headers.get('content-type') || '';
+    const ok = res.ok && ct.includes('application/json');
+    backendProbeCache = { checked: true, available: ok, checkedAt: now };
+    return ok;
+  } catch {
+    backendProbeCache = { checked: true, available: false, checkedAt: now };
+    return false;
+  }
+}
+
+function applyServerJobSnapshot(jobSnapshot) {
+  if (!jobSnapshot || !Array.isArray(jobSnapshot.posts)) return 0;
+  let changed = 0;
+
+  for (const remote of jobSnapshot.posts) {
+    const local = state.posts.find((p) => p.id === remote.id);
+    if (!local) continue;
+
+    local.sentIds = Array.isArray(remote.sentIds) ? [...remote.sentIds] : local.sentIds || [];
+    local.results = remote.results && typeof remote.results === 'object' ? { ...local.results, ...remote.results } : local.results || {};
+
+    if (remote.status && local.status !== remote.status) {
+      local.status = remote.status;
+      changed++;
+    }
+    if (typeof remote.done === 'boolean' && local.done !== remote.done) {
+      local.done = remote.done;
+      changed++;
+    }
+    if (remote.msg) local.msg = remote.msg;
+    if (remote.msgTone) local.msgTone = remote.msgTone;
+    local.updatedAt = new Date().toISOString();
+  }
+
+  if (changed > 0) {
+    savePosts();
+    emit('posts');
+  }
+  return changed;
+}
+
+function safeHeaderFileName(name) {
+  return String(name || 'image.jpg')
+    .replace(/[^\x20-\x7E]/g, '_')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 80) || 'image.jpg';
+}
+
+function pollServerJob(receipt, { silentStart = false } = {}) {
+  if (!receipt?.jobId || activePollers.has(receipt.jobId)) return;
+  activePollers.add(receipt.jobId);
+
+  const pollOnce = async () => {
+    try {
+      const res = await fetch(`/api/publish/jobs/${encodeURIComponent(receipt.jobId)}`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${receipt.jobToken}`,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 404 || res.status === 403) {
+        // Server restarted or job expired; keep any previously synced state and stop polling
+        removeJobReceipt(receipt.jobId);
+        activePollers.delete(receipt.jobId);
+        return;
+      }
+      if (!res.ok || !data?.job) {
+        setTimeout(pollOnce, 4000);
+        return;
+      }
+
+      const job = data.job;
+      applyServerJobSnapshot(job);
+
+      if (job.status === 'completed' || job.status === 'completed_with_errors') {
+        removeJobReceipt(receipt.jobId);
+        activePollers.delete(receipt.jobId);
+        if (job.status === 'completed') {
+          const msg = `Tác vụ chạy ngầm đã hoàn tất: ${job.okOps}/${job.totalOps} lượt gửi thành công lên Facebook.`;
+          logActivity('schedule', 'Hoàn tất tác vụ đăng nền', msg, 'ok');
+          toast(msg, 'ok', 6500);
+        } else {
+          const msg = `Tác vụ chạy ngầm hoàn tất với lỗi: thành công ${job.okOps}/${job.totalOps}, lỗi ${job.failOps}.`;
+          logActivity('schedule', 'Tác vụ đăng nền có lỗi', msg, 'warn');
+          toast(msg, 'warn', 7500);
+        }
+        emit('all');
+        return;
+      }
+
+      if (!silentStart) {
+        silentStart = true;
+      }
+      setTimeout(pollOnce, 2200);
+    } catch {
+      setTimeout(pollOnce, 5000);
+    }
+  };
+
+  setTimeout(pollOnce, 1200);
+}
+
+/**
+ * Called automatically when the web app loads or reloads to sync progress/results
+ * of any background publish jobs that kept running while the browser was closed.
+ */
+export async function resumePendingBackgroundJobs() {
+  const receipts = loadSavedJobReceipts();
+  if (!receipts.length) return;
+  const backendOk = await checkBackgroundBackendAvailable();
+  if (!backendOk) return;
+  receipts.forEach((receipt) => pollServerJob(receipt, { silentStart: true }));
+}
+
+export async function openSendConfirmation({ postsToSend, navigate }) {
   if (state.busySend) {
     toast('Hệ thống đang gửi một đợt bài khác. Vui lòng đợi hoàn tất.', 'warn');
     return;
@@ -42,6 +202,7 @@ export function openSendConfirmation({ postsToSend, navigate }) {
 
   const nowCount = validPosts.filter((p) => p.now).length;
   const schedCount = validPosts.length - nowCount;
+  const canUseBgQueue = await checkBackgroundBackendAvailable();
 
   openModal({
     title: 'Xác nhận gửi lên Facebook',
@@ -55,12 +216,15 @@ export function openSendConfirmation({ postsToSend, navigate }) {
         { style: 'margin:0 0 12px;padding-left:20px;color:var(--ink);' },
         targets.map((pg) => el('li', { text: `${pg.name} (ID: ${pg.id})` }))
       ),
-      schedCount > 0
+      canUseBgQueue
         ? el('div', {
-            className: 'notice info',
-            text: 'Lưu ý: Các bài hẹn giờ được gửi trực tiếp lên máy chủ Meta (Facebook) nên sẽ tự động đăng đúng giờ ngay cả khi bạn đóng trình duyệt.',
+            className: 'notice ok',
+            text: 'Chế độ chạy ngầm trên máy chủ đã sẵn sàng: sau khi hệ thống tiếp nhận xong dữ liệu (vài giây), bạn có thể tắt trình duyệt mà bài vẫn tiếp tục tải lên Fanpage đến khi hoàn tất.',
           })
-        : null,
+        : el('div', {
+            className: 'notice warn',
+            text: 'Môi trường hiện tại chưa có máy chủ nền Node.js nên sẽ gửi trực tiếp từ trình duyệt. Vui lòng giữ mở trang đến khi tải xong; sau khi gửi xong, các bài hẹn giờ sẽ tự động đăng từ máy chủ Facebook ngay cả khi bạn tắt trình duyệt.',
+          }),
       targets.length > 1
         ? el('p', {
             text: `Tổng số lượt đăng/hẹn lịch: ${validPosts.length * targets.length} lượt.`,
@@ -74,11 +238,142 @@ export function openSendConfirmation({ postsToSend, navigate }) {
         label: 'Xác nhận gửi',
         className: 'btn btn-primary',
         onClick: () => {
-          executePublishBatch(validPosts, targets);
+          if (canUseBgQueue) {
+            executeBackgroundPublishBatch(validPosts, targets);
+          } else {
+            executePublishBatch(validPosts, targets);
+          }
         },
       },
     ],
   });
+}
+
+async function executeBackgroundPublishBatch(postsToSend, targets) {
+  if (state.busySend) return;
+  state.busySend = true;
+  emit('send');
+
+  try {
+    toast(`Đang chuyển ${postsToSend.length} bài lên hàng đợi nền của máy chủ…`, 'info', 4500);
+
+    const payload = {
+      pages: targets.map((pg) => ({
+        id: String(pg.id),
+        name: pg.name || String(pg.id),
+        access_token: pg.access_token,
+      })),
+      posts: postsToSend.map((p) => {
+        const check = p.now ? { valid: true, unix: 0 } : validateScheduleTime(p.time);
+        const files = (p.fileIds || []).map((id) => getMediaFile(id)).filter(Boolean);
+        return {
+          id: p.id,
+          text: p.text || '',
+          now: Boolean(p.now),
+          time: p.time || '',
+          scheduledUnix: check.unix || 0,
+          expectedFiles: files.length,
+          sentIds: Array.isArray(p.sentIds) ? p.sentIds : [],
+        };
+      }),
+    };
+
+    const createRes = await fetch('/api/publish/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const ct = createRes.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      // Static host fallback
+      state.busySend = false;
+      emit('send');
+      toast('Máy chủ nền không khả dụng, chuyển sang gửi trực tiếp từ trình duyệt.', 'warn', 4500);
+      await executePublishBatch(postsToSend, targets);
+      return;
+    }
+
+    const created = await createRes.json().catch(() => ({}));
+    if (!createRes.ok || !created.jobId || !created.jobToken) {
+      throw new Error(created.error || 'Không tạo được tác vụ đăng nền trên máy chủ.');
+    }
+
+    // Upload normalized image files for each post before starting background execution
+    for (const post of postsToSend) {
+      const files = (post.fileIds || []).map((id) => getMediaFile(id)).filter(Boolean);
+      for (const file of files) {
+        const mime = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(String(file.type || '').toLowerCase())
+          ? String(file.type).toLowerCase()
+          : 'image/jpeg';
+        const upRes = await fetch(
+          `/api/publish/jobs/${encodeURIComponent(created.jobId)}/posts/${encodeURIComponent(post.id)}/media`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${created.jobToken}`,
+              'Content-Type': mime,
+              'X-File-Name': safeHeaderFileName(file.name),
+            },
+            body: file,
+          }
+        );
+        if (!upRes.ok) {
+          const errJson = await upRes.json().catch(() => ({}));
+          throw new Error(errJson.error || `Không chuyển được ảnh "${file.name}" lên máy chủ nền.`);
+        }
+      }
+    }
+
+    // Start background execution on server
+    const startRes = await fetch(`/api/publish/jobs/${encodeURIComponent(created.jobId)}/start`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${created.jobToken}`,
+        Accept: 'application/json',
+      },
+    });
+    const started = await startRes.json().catch(() => ({}));
+    if (!startRes.ok) {
+      throw new Error(started.error || 'Không khởi động được tác vụ đăng nền.');
+    }
+
+    // Mark local posts as sending and persist ONLY the job receipt (never the Facebook token)
+    postsToSend.forEach((p) => {
+      p.status = 'sending';
+      p.msgTone = 'info';
+      p.msg = 'Đang tải ngầm trên máy chủ — bạn có thể đóng trình duyệt, hệ thống vẫn tiếp tục đăng đến khi hoàn tất.';
+      p.targetPageIds = targets.map((t) => t.id);
+      p.updatedAt = new Date().toISOString();
+    });
+    savePosts();
+
+    const receipt = {
+      jobId: created.jobId,
+      jobToken: created.jobToken,
+      createdAt: new Date().toISOString(),
+      postIds: postsToSend.map((p) => p.id),
+    };
+    addJobReceipt(receipt);
+
+    // Release beforeunload lock immediately: server now owns the upload!
+    state.busySend = false;
+    emit('send');
+    emit('posts');
+
+    logActivity(
+      'schedule',
+      `Đã bắt đầu tác vụ đăng nền (${postsToSend.length} bài)`,
+      `Gửi tới ${targets.map((t) => t.name).join(', ')}. Có thể đóng trình duyệt an toàn.`,
+      'info'
+    );
+    toast('Đã chuyển sang chạy ngầm trên máy chủ! Bạn có thể đóng trình duyệt bất cứ lúc nào.', 'ok', 7500);
+    pollServerJob(receipt);
+  } catch (err) {
+    state.busySend = false;
+    emit('send');
+    toast(err?.message || 'Chưa khởi tạo được tác vụ chạy ngầm.', 'bad', 7000);
+  }
 }
 
 async function executePublishBatch(postsToSend, targets) {

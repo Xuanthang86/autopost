@@ -308,12 +308,18 @@ export async function enhanceImageFile(file, { enhance = true } = {}) {
       targetH = Math.round(targetH * s);
     }
 
-    // Step 2: Render canvas
+    // Step 2: Render canvas in sRGB color space (matches Facebook & mobile displays accurately)
     const { type: outType, ext } = getFanpageOutputFormat({ inputMime, hasAlpha });
     const outCanvas = document.createElement('canvas');
     outCanvas.width = targetW;
     outCanvas.height = targetH;
-    const ctx = outCanvas.getContext('2d');
+    let ctx = null;
+    try {
+      ctx = outCanvas.getContext('2d', { colorSpace: 'srgb' });
+    } catch {
+      ctx = null;
+    }
+    if (!ctx) ctx = outCanvas.getContext('2d');
     if (!ctx) {
       return { ...fallback, width: origW, height: origH, originalWidth: origW, originalHeight: origH };
     }
@@ -337,7 +343,7 @@ export async function enhanceImageFile(file, { enhance = true } = {}) {
       applyUnsharpConvolution(ctx, targetW, targetH, plan.sharpen);
     }
 
-    // Step 4: Export strictly in Facebook Fanpage–compatible format (JPEG q=0.92 or PNG)
+    // Step 4: Export strictly as Fanpage-optimal JPG (0.92 sRGB) for opaque photos, or PNG when transparency exists
     const quality = outType === 'image/png' ? undefined : 0.92;
     const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, outType, quality));
     if (!blob) {
@@ -353,6 +359,7 @@ export async function enhanceImageFile(file, { enhance = true } = {}) {
     const convertedFrom = converted ? `${inputLabel} → ${outLabel}` : '';
     const noteParts = [];
     if (convertedFrom) noteParts.push(convertedFrom);
+    else if (outType === 'image/jpeg') noteParts.push('JPG sRGB');
     if (enhance) noteParts.push(...plan.notes);
     else if (plan.resized) noteParts.push(`Chuẩn hóa ${MAX_OUTPUT_DIM}px`);
 
@@ -366,7 +373,7 @@ export async function enhanceImageFile(file, { enhance = true } = {}) {
       enhanced: Boolean(enhance),
       converted,
       convertedFrom,
-      qualityNote: noteParts.join(' · ') || 'Chuẩn Fanpage',
+      qualityNote: noteParts.join(' · ') || 'Chuẩn JPG Fanpage',
       originalWidth: origW,
       originalHeight: origH,
       originalSize: file.size || 0,

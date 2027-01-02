@@ -7,6 +7,7 @@ import {
   emit,
 } from './state.js';
 import { fetchAiStatus } from './services/aiClient.js';
+import { resumePendingBackgroundJobs } from './services/publishRunner.js';
 import { el, fmtDateTimeVN, icon } from './utils.js';
 import { mountOverlayHosts } from './components/ui.js';
 import { renderOverview } from './views/overview.js';
@@ -404,8 +405,9 @@ function bootstrap() {
 
   renderApp();
 
-  // Load IndexedDB images & server AI status asynchronously
+  // Load IndexedDB images, resume background publish jobs & fetch server AI status asynchronously
   loadAllMedia().catch(() => {});
+  resumePendingBackgroundJobs().catch(() => {});
   fetchAiStatus()
     .then((data) => {
       state.aiStatus = data?.providers || { gemini: false, openai: false, claude: false };

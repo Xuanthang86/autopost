@@ -4,6 +4,7 @@ import {
   enhanceExistingMedia,
   updateMediaMeta,
   deleteMediaItem,
+  deleteMediaItems,
   getMediaObjectUrl,
   savePosts,
   saveSettings,
@@ -20,6 +21,64 @@ import {
   icon,
 } from '../utils.js';
 import { pageHeader, emptyState, openLightbox, openModal, confirmDialog, toast } from '../components/ui.js';
+
+function buildPaginationBar({ page, totalPages, pageSize, totalItems, startIdx, endIdx, onPageChange, onPageSizeChange }) {
+  const pageBtns = [];
+  pageBtns.push(
+    el('button', {
+      type: 'button',
+      className: 'btn btn-sm',
+      disabled: page <= 1,
+      text: '← Trước',
+      onClick: () => onPageChange(page - 1),
+    })
+  );
+
+  // Compact numbered window (max 7 buttons)
+  const startP = Math.max(1, page - 2);
+  const endP = Math.min(totalPages, startP + 4);
+  const adjStart = Math.max(1, endP - 4);
+  for (let p = adjStart; p <= endP; p++) {
+    pageBtns.push(
+      el('button', {
+        type: 'button',
+        className: `btn btn-sm${p === page ? ' active' : ''}`,
+        text: String(p),
+        onClick: () => onPageChange(p),
+      })
+    );
+  }
+
+  pageBtns.push(
+    el('button', {
+      type: 'button',
+      className: 'btn btn-sm',
+      disabled: page >= totalPages,
+      text: 'Sau →',
+      onClick: () => onPageChange(page + 1),
+    })
+  );
+
+  return el('div', { className: 'pager-bar' }, [
+    el('div', { className: 'row', style: 'gap:10px;align-items:center;flex-wrap:wrap;' }, [
+      el('span', {
+        className: 'field-help mono',
+        text: `Hiển thị ${startIdx + 1}–${endIdx} / ${totalItems} ảnh (trang ${page}/${totalPages})`,
+      }),
+      el(
+        'select',
+        {
+          value: String(pageSize),
+          'aria-label': 'Số ảnh mỗi trang',
+          style: 'min-height:32px;padding:0 8px;font-size:12px;',
+          onChange: (e) => onPageSizeChange(Number(e.target.value) || 12),
+        },
+        [12, 24, 48].map((sz) => el('option', { value: String(sz), selected: pageSize === sz, text: `${sz} ảnh / trang` }))
+      ),
+    ]),
+    el('div', { className: 'pager-btns' }, pageBtns),
+  ]);
+}
 
 export function renderMediaLibrary({ navigate }) {
   const root = el('div');
@@ -55,12 +114,12 @@ export function renderMediaLibrary({ navigate }) {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
       const shouldEnhance = state.settings.autoEnhanceImages !== false;
-      toast(`Đang xử lý & chuẩn hóa định dạng Fanpage cho ${files.length} ảnh…`, 'info', 4500);
+      toast(`Đang tối ưu & tự động chuyển ${files.length} ảnh sang JPG chuẩn Fanpage (giữ PNG nếu có nền trong suốt)…`, 'info', 4500);
       const { added, rejected, enhancedCount, convertedCount } = await addMediaFiles(files, uploadGroupInp.value.trim() || 'Chung', {
         autoEnhance: shouldEnhance,
       });
       const details = [];
-      if (convertedCount) details.push(`chuẩn hóa ${convertedCount} ảnh sang JPG/PNG`);
+      if (convertedCount) details.push(`chuyển chuẩn ${convertedCount} ảnh`);
       if (enhancedCount) details.push(`tối ưu ${enhancedCount} ảnh`);
       const detailText = details.length ? ` (${details.join(', ')})` : '';
       if (rejected.length) {
@@ -72,6 +131,7 @@ export function renderMediaLibrary({ navigate }) {
       } else {
         toast(`Đã tải lên ${added.length} ảnh${detailText}.`, 'ok', 6000);
       }
+      state.mediaFilter.page = 1;
       e.target.value = '';
     },
   });
@@ -80,7 +140,7 @@ export function renderMediaLibrary({ navigate }) {
     type: 'button',
     className: 'btn',
     disabled: enhanceBusy || !unenhancedCount,
-    text: unenhancedCount ? `Tối ưu & chuẩn hóa FB (${unenhancedCount})` : 'Tất cả ảnh đã chuẩn FB',
+    text: unenhancedCount ? `Tối ưu & chuẩn JPG FB (${unenhancedCount})` : 'Tất cả ảnh đã chuẩn FB',
     onClick: async () => {
       if (enhanceBusy) return;
       enhanceBusy = true;
@@ -94,7 +154,7 @@ export function renderMediaLibrary({ navigate }) {
         });
         toast(
           updated
-            ? `Đã tối ưu ${updated} ảnh${converted ? ` (chuẩn hóa ${converted} ảnh sang JPG/PNG)` : ''} trong Thư viện.`
+            ? `Đã tối ưu ${updated} ảnh${converted ? ` (chuyển chuẩn ${converted} ảnh sang JPG/PNG)` : ''} trong Thư viện.`
             : 'Không có ảnh mới cần xử lý.',
           updated ? 'ok' : 'info',
           6000
@@ -109,7 +169,7 @@ export function renderMediaLibrary({ navigate }) {
   root.appendChild(
     pageHeader({
       title: 'Thư viện hình ảnh',
-      subtitle: 'Tải ảnh hàng loạt — hệ thống tự động nâng độ nét, cân sáng & tối ưu chuẩn Facebook trước khi phân phối vào bài đăng.',
+      subtitle: 'Tự động chuẩn hóa mọi ảnh sang JPG sRGB 2048px tối ưu cho Fanpage (giữ PNG nếu có nền trong suốt), nâng nét & cân sáng trước khi đăng.',
       actions: [
         enhanceAllBtn,
         el('button', {
@@ -136,7 +196,7 @@ export function renderMediaLibrary({ navigate }) {
             logActivity('media', `Ghép tự động ${matched} ảnh`, unmatched.length ? `${unmatched.length} ảnh chưa khớp số bài.` : '', 'ok');
             toast(
               unmatched.length
-                ? `Đã ghép ${matched} ảnh. Còn ${unmatched.length} ảnh chưa khớp số thứ tự (bạn có thể bấm "Gắn vào bài" thủ công).`
+                ? `Đã ghép ${matched} ảnh. Còn ${unmatched.length} ảnh chưa khớp số thứ tự (bạn có thể bấm "Gắn bài" thủ công).`
                 : `Đã ghép thành công ${matched} ảnh vào bài viết.`,
               unmatched.length ? 'warn' : 'ok',
               6000
@@ -170,6 +230,7 @@ export function renderMediaLibrary({ navigate }) {
               'aria-label': 'Lọc theo nhóm ảnh',
               onChange: (e) => {
                 state.mediaFilter.group = e.target.value;
+                state.mediaFilter.page = 1;
                 emit('media');
               },
             }, groups.map((g) => el('option', { value: g, selected: state.mediaFilter.group === g, text: g === 'all' ? 'Tất cả nhóm' : g }))),
@@ -183,6 +244,7 @@ export function renderMediaLibrary({ navigate }) {
           'aria-label': 'Tìm tên ảnh',
           onInput: (e) => {
             state.mediaFilter.search = e.target.value;
+            state.mediaFilter.page = 1;
             emit('media');
           },
         }),
@@ -197,7 +259,7 @@ export function renderMediaLibrary({ navigate }) {
             emit('media');
           },
         }),
-        'Tự động tăng chất lượng ảnh khi tải lên (cân sáng, tăng độ nét & chuẩn hóa kích thước Facebook)',
+        'Tự động tăng chất lượng ảnh & chuyển sang JPG sRGB 2048px chuẩn Fanpage (chỉ giữ PNG khi có nền trong suốt)',
       ]),
     ])
   );
@@ -214,7 +276,7 @@ export function renderMediaLibrary({ navigate }) {
       el('div', { className: 'panel' },
         emptyState({
           title: state.media.length ? 'Không có ảnh khớp bộ lọc' : 'Thư viện ảnh đang trống',
-          description: 'Hỗ trợ JPG, JPEG, JFIF, PNG, WebP, GIF, BMP, AVIF, TIFF, HEIC, HEIF, SVG (≤ 25 MB) — tự động chuẩn hóa sang định dạng Fanpage. Đặt tên dạng 1_a.jpg, 2_b.png để ghép theo số bài.',
+          description: 'Hỗ trợ JPG, JPEG, JFIF, PNG, WebP, GIF, BMP, AVIF, TIFF, HEIC, HEIF, SVG (≤ 25 MB) — tự động chuẩn hóa sang JPG sRGB tối ưu cho Fanpage.',
           actionLabel: 'Đi tới Soạn thảo',
           onAction: () => navigate('composer'),
         })
@@ -222,6 +284,99 @@ export function renderMediaLibrary({ navigate }) {
     );
     return root;
   }
+
+  // Pagination & selection state
+  const pageSize = Number(state.mediaFilter.pageSize) || 12;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(Math.max(1, Number(state.mediaFilter.page) || 1), totalPages);
+  state.mediaFilter.page = currentPage;
+  const startIdx = (currentPage - 1) * pageSize;
+  const endIdx = Math.min(filtered.length, startIdx + pageSize);
+  const pageItems = filtered.slice(startIdx, endIdx);
+
+  const filteredIdSet = new Set(filtered.map((m) => m.id));
+  const selectedSet = new Set((state.mediaFilter.selectedIds || []).filter((id) => filteredIdSet.has(id)));
+  state.mediaFilter.selectedIds = [...selectedSet];
+
+  const allPageSelected = pageItems.length > 0 && pageItems.every((m) => selectedSet.has(m.id));
+  const allFilteredSelected = filtered.length > 0 && filtered.every((m) => selectedSet.has(m.id));
+
+  // Bulk selection & delete toolbar
+  root.appendChild(
+    el('div', { className: 'bulk-bar' }, [
+      el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center;' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-sm',
+          text: allPageSelected ? 'Bỏ chọn trang này' : `Chọn trang này (${pageItems.length})`,
+          onClick: () => {
+            if (allPageSelected) {
+              pageItems.forEach((m) => selectedSet.delete(m.id));
+            } else {
+              pageItems.forEach((m) => selectedSet.add(m.id));
+            }
+            state.mediaFilter.selectedIds = [...selectedSet];
+            emit('media');
+          },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-sm',
+          text: allFilteredSelected ? 'Bỏ chọn tất cả' : `Chọn tất cả (${filtered.length})`,
+          onClick: () => {
+            if (allFilteredSelected) {
+              selectedSet.clear();
+            } else {
+              filtered.forEach((m) => selectedSet.add(m.id));
+            }
+            state.mediaFilter.selectedIds = [...selectedSet];
+            emit('media');
+          },
+        }),
+        selectedSet.size > 0
+          ? el('span', { className: 'field-help mono', text: `Đã chọn ${selectedSet.size} ảnh` })
+          : el('span', { className: 'field-help mono', text: `Tổng ${filtered.length} ảnh` }),
+      ]),
+      el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-sm btn-danger',
+          disabled: selectedSet.size === 0,
+          text: selectedSet.size ? `Xóa đã chọn (${selectedSet.size})` : 'Xóa đã chọn',
+          onClick: async () => {
+            const count = selectedSet.size;
+            const ok = await confirmDialog({
+              title: `Xóa ${count} ảnh đã chọn`,
+              message: `Toàn bộ ${count} ảnh đã tích sẽ bị xóa vĩnh viễn khỏi Thư viện và gỡ khỏi các bài viết đang dùng ảnh này.`,
+              confirmLabel: `Xóa ${count} ảnh`,
+              danger: true,
+            });
+            if (!ok) return;
+            const removed = await deleteMediaItems([...selectedSet]);
+            toast(`Đã xóa ${removed} ảnh khỏi Thư viện.`, 'ok');
+          },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-sm btn-danger',
+          text: state.mediaFilter.group === 'all' && !q ? `Xóa toàn bộ (${state.media.length})` : `Xóa tất cả đang lọc (${filtered.length})`,
+          onClick: async () => {
+            const targetIds = filtered.map((m) => m.id);
+            const ok = await confirmDialog({
+              title: `Xóa toàn bộ ${targetIds.length} ảnh`,
+              message: `Bạn sắp xóa ${targetIds.length} ảnh${state.mediaFilter.group !== 'all' ? ` thuộc nhóm "${state.mediaFilter.group}"` : ' trong Thư viện'} và gỡ khỏi mọi bài viết liên quan. Thao tác này không thể hoàn tác.`,
+              confirmLabel: `Xóa toàn bộ ${targetIds.length} ảnh`,
+              danger: true,
+            });
+            if (!ok) return;
+            const removed = await deleteMediaItems(targetIds);
+            state.mediaFilter.page = 1;
+            toast(`Đã xóa toàn bộ ${removed} ảnh.`, 'ok');
+          },
+        }),
+      ]),
+    ])
+  );
 
   const openAttachModal = (media) => {
     const editablePosts = state.posts.filter(
@@ -270,7 +425,7 @@ export function renderMediaLibrary({ navigate }) {
 
   const openEditMetaModal = (media) => {
     const nameInp = el('input', { type: 'text', value: media.name });
-    const grpInp = el('input', { type: 'text', value: media.group || 'Chung' });
+    const grpInp = el('input', { type: 'text', value: media.group || 'Chung', list: groupDatalistId });
     openModal({
       title: 'Cập nhật thông tin ảnh',
       body: el('div', { className: 'stack' }, [
@@ -295,16 +450,39 @@ export function renderMediaLibrary({ navigate }) {
     el(
       'div',
       { className: 'media-grid' },
-      filtered.map((m) => {
+      pageItems.map((m) => {
         const url = getMediaObjectUrl(m.id);
         const linkedCount = state.posts.filter((p) => p.fileIds.includes(m.id)).length;
         const fmtLabel = getImageFormatLabel(m.type, m.name);
         const needsConv = needsFanpageConversion(m.type, m.name);
+        const isSelected = selectedSet.has(m.id);
+
         const thumbWrap = el('div', {
           className: 'media-thumb-wrap',
           style: 'position:relative;',
           onClick: () => openLightbox(url, `${m.name}${m.convertedFrom ? ` · ${m.convertedFrom}` : ''}`),
         });
+
+        const chkLabel = el(
+          'label',
+          {
+            className: 'media-select-chk',
+            title: 'Chọn ảnh để xóa hàng loạt',
+            onClick: (e) => e.stopPropagation(),
+          },
+          el('input', {
+            type: 'checkbox',
+            checked: isSelected,
+            'aria-label': `Chọn ảnh ${m.name}`,
+            onChange: (e) => {
+              if (e.target.checked) selectedSet.add(m.id);
+              else selectedSet.delete(m.id);
+              state.mediaFilter.selectedIds = [...selectedSet];
+              emit('media');
+            },
+          })
+        );
+
         const img = el('img', {
           src: url,
           alt: m.name,
@@ -317,6 +495,7 @@ export function renderMediaLibrary({ navigate }) {
             );
           },
         });
+        thumbWrap.appendChild(chkLabel);
         thumbWrap.appendChild(img);
         thumbWrap.appendChild(
           el('span', {
@@ -324,24 +503,24 @@ export function renderMediaLibrary({ navigate }) {
             text: m.convertedFrom ? m.convertedFrom.replace(/\s+/g, '') : fmtLabel,
           })
         );
-        return el('div', { className: 'media-card' }, [
+
+        return el('div', { className: `media-card${isSelected ? ' selected' : ''}` }, [
           thumbWrap,
           el('div', { className: 'media-body' }, [
             el('div', { className: 'media-name', text: m.name, title: m.name }),
-            el('div', { className: 'meta-line', style: 'font-size:11.5px;' }, [
-              el('span', { className: 'mono', text: fmtBytes(m.size) }),
-              m.width ? el('span', { className: 'meta-sep', text: '·' }) : null,
-              m.width ? el('span', { className: 'mono', text: `${m.width}×${m.height}` }) : null,
-            ]),
-            el('div', { className: 'meta-line', style: 'font-size:11.5px;' }, [
-              el('span', { text: m.group || 'Chung' }),
-              el('span', { className: 'meta-sep', text: '·' }),
-              el('span', { text: linkedCount ? `Đang gắn ${linkedCount} bài` : 'Chưa gắn bài' }),
-            ]),
+            el('div', { className: 'media-meta-ellipsis mono' }, `${fmtBytes(m.size)}${m.width ? ` · ${m.width}×${m.height}` : ''}`),
+            el(
+              'div',
+              {
+                className: 'media-meta-ellipsis',
+                title: `${m.group || 'Chung'} · ${linkedCount ? `Đang gắn ${linkedCount} bài` : 'Chưa gắn bài'}`,
+              },
+              `${m.group || 'Chung'} · ${linkedCount ? `Đang gắn ${linkedCount} bài` : 'Chưa gắn bài'}`
+            ),
             needsConv
               ? el('div', {
                   style: 'font-size:11px;color:var(--warn);font-weight:500;',
-                  text: `Cần chuẩn hóa ${fmtLabel} → JPG/PNG để đăng Fanpage`,
+                  text: `Cần chuẩn hóa ${fmtLabel} → JPG để đăng Fanpage`,
                 })
               : m.enhanced || m.convertedFrom
                 ? el('div', {
@@ -351,7 +530,7 @@ export function renderMediaLibrary({ navigate }) {
                       : `Chuẩn Fanpage · ${m.convertedFrom}`,
                   })
                 : null,
-            el('div', { className: 'row', style: 'gap:6px;margin-top:4px;' }, [
+            el('div', { className: 'media-actions' }, [
               el('button', { type: 'button', className: 'btn btn-sm', text: 'Gắn bài', onClick: () => openAttachModal(m) }),
               el('button', { type: 'button', className: 'btn btn-sm', text: 'Đổi tên', onClick: () => openEditMetaModal(m) }),
               el('button', {
@@ -374,6 +553,30 @@ export function renderMediaLibrary({ navigate }) {
       })
     )
   );
+
+  // Pagination footer
+  if (totalPages > 1 || filtered.length > 12) {
+    root.appendChild(
+      buildPaginationBar({
+        page: currentPage,
+        totalPages,
+        pageSize,
+        totalItems: filtered.length,
+        startIdx,
+        endIdx,
+        onPageChange: (nextPage) => {
+          state.mediaFilter.page = Math.min(Math.max(1, nextPage), totalPages);
+          emit('media');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        },
+        onPageSizeChange: (nextSize) => {
+          state.mediaFilter.pageSize = nextSize;
+          state.mediaFilter.page = 1;
+          emit('media');
+        },
+      })
+    );
+  }
 
   return root;
 }

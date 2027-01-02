@@ -7,6 +7,7 @@ import {
   securityHeaders,
 } from './backend/middleware/security.js';
 import aiRoutes from './backend/routes/aiRoutes.js';
+import publishRoutes from './backend/routes/publishRoutes.js';
 
 loadLocalEnvFile();
 
@@ -17,7 +18,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 app.use(securityHeaders);
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 // Reject malformed JSON payloads cleanly
 app.use((err, _req, res, next) => {
@@ -25,12 +26,13 @@ app.use((err, _req, res, next) => {
     return res.status(400).json({ error: 'Dữ liệu gửi lên không đúng định dạng JSON.' });
   }
   if (err && err.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Dung lượng dữ liệu gửi lên vượt quá giới hạn 1MB.' });
+    return res.status(413).json({ error: 'Dung lượng dữ liệu gửi lên vượt quá giới hạn cho phép.' });
   }
   return next(err);
 });
 
 app.use('/api', apiOriginGuard, aiRoutes);
+app.use('/api', apiOriginGuard, publishRoutes);
 
 app.use(blockSensitiveFiles);
 app.use(

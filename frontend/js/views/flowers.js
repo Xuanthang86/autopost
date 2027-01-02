@@ -7,6 +7,7 @@ import {
   enhanceExistingMedia,
   updateMediaMeta,
   deleteMediaItem,
+  deleteMediaItems,
   getMediaItem,
   getMediaObjectUrl,
   addFlowerCategory,
@@ -244,6 +245,8 @@ export function renderFlowers({ navigate }) {
                 onChange: (e) => {
                   state.flower.activeCategory = e.target.value;
                   state.flower.showAllMedia = false;
+                  state.flower.mediaPage = 1;
+                  state.flower.selectedMediaIds = [];
                   listPage = 0;
                   emit('flower');
                 },
@@ -451,15 +454,26 @@ export function renderFlowers({ navigate }) {
     });
   };
 
-  const MAX_POOL_PREVIEW = 18;
-  const shownMedia = state.flower.showAllMedia ? categoryMedia : categoryMedia.slice(0, MAX_POOL_PREVIEW);
+  const catPageSize = Number(state.flower.mediaPageSize) || 12;
+  const catTotalPages = Math.max(1, Math.ceil(categoryMedia.length / catPageSize));
+  const catPage = Math.min(Math.max(1, Number(state.flower.mediaPage) || 1), catTotalPages);
+  state.flower.mediaPage = catPage;
+  const catStartIdx = (catPage - 1) * catPageSize;
+  const catEndIdx = Math.min(categoryMedia.length, catStartIdx + catPageSize);
+  const shownMedia = categoryMedia.slice(catStartIdx, catEndIdx);
+
+  const catMediaIdSet = new Set(categoryMedia.map((m) => m.id));
+  const catSelectedSet = new Set((state.flower.selectedMediaIds || []).filter((id) => catMediaIdSet.has(id)));
+  state.flower.selectedMediaIds = [...catSelectedSet];
+  const catPageAllSelected = shownMedia.length > 0 && shownMedia.every((m) => catSelectedSet.has(m.id));
+  const catAllSelected = categoryMedia.length > 0 && categoryMedia.every((m) => catSelectedSet.has(m.id));
 
   root.appendChild(
     el('div', { className: 'panel', style: 'margin-bottom:16px;' }, [
       el('div', { className: 'panel-head', style: 'margin-bottom:8px;' }, [
         el('div', {}, [
           el('h2', { className: 'panel-title', text: `2. Kho ảnh danh mục "${activeCat}" (${categoryMedia.length} ảnh)` }),
-          el('p', { className: 'panel-desc', text: 'Hỗ trợ mọi đuôi ảnh phổ biến (JPG, JPEG, JFIF, PNG, WebP, GIF, BMP, AVIF, TIFF, HEIC, SVG ≤ 25 MB). Hệ thống tự động chuẩn hóa sang JPG/PNG chuẩn Fanpage và cho phép xem trực tiếp từng ảnh.' }),
+          el('p', { className: 'panel-desc', text: 'Tự động chuẩn hóa sang JPG sRGB 2048px tối ưu cho Fanpage (giữ PNG nếu có nền trong suốt). Hỗ trợ chọn xóa nhiều ảnh, xóa toàn bộ và phân trang gọn gàng.' }),
         ]),
         el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
           enhanceCatBtn,
@@ -481,7 +495,7 @@ export function renderFlowers({ navigate }) {
             emit('flower');
           },
         }),
-        'Tự động tăng chất lượng ảnh khi tải lên (nâng nét, cân sáng & tối ưu màu sắc; mọi ảnh vẫn được tự động chuyển về định dạng chuẩn Fanpage)',
+        'Tự động tăng chất lượng ảnh & chuyển sang JPG sRGB 2048px chuẩn Fanpage (giữ PNG khi có nền trong suốt)',
       ]),
       sharedSiblings.length
         ? el('div', {
@@ -494,6 +508,73 @@ export function renderFlowers({ navigate }) {
         : null,
       categoryMedia.length
         ? [
+            el('div', { className: 'bulk-bar' }, [
+              el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center;' }, [
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm',
+                  text: catPageAllSelected ? 'Bỏ chọn trang này' : `Chọn trang này (${shownMedia.length})`,
+                  onClick: () => {
+                    if (catPageAllSelected) shownMedia.forEach((m) => catSelectedSet.delete(m.id));
+                    else shownMedia.forEach((m) => catSelectedSet.add(m.id));
+                    state.flower.selectedMediaIds = [...catSelectedSet];
+                    emit('flower');
+                  },
+                }),
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm',
+                  text: catAllSelected ? 'Bỏ chọn tất cả' : `Chọn tất cả (${categoryMedia.length})`,
+                  onClick: () => {
+                    if (catAllSelected) catSelectedSet.clear();
+                    else categoryMedia.forEach((m) => catSelectedSet.add(m.id));
+                    state.flower.selectedMediaIds = [...catSelectedSet];
+                    emit('flower');
+                  },
+                }),
+                catSelectedSet.size > 0
+                  ? el('span', { className: 'field-help mono', text: `Đã chọn ${catSelectedSet.size} ảnh` })
+                  : null,
+              ]),
+              el('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;' }, [
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm btn-danger',
+                  disabled: catSelectedSet.size === 0,
+                  text: catSelectedSet.size ? `Xóa đã chọn (${catSelectedSet.size})` : 'Xóa đã chọn',
+                  onClick: async () => {
+                    const count = catSelectedSet.size;
+                    const ok = await confirmDialog({
+                      title: `Xóa ${count} ảnh đã chọn`,
+                      message: `Xóa vĩnh viễn ${count} ảnh đã tích khỏi danh mục "${activeCat}" và gỡ khỏi các bài viết liên quan.`,
+                      confirmLabel: `Xóa ${count} ảnh`,
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    const removed = await deleteMediaItems([...catSelectedSet]);
+                    toast(`Đã xóa ${removed} ảnh khỏi "${activeCat}".`, 'ok');
+                  },
+                }),
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm btn-danger',
+                  text: `Xóa toàn bộ (${categoryMedia.length})`,
+                  onClick: async () => {
+                    const ids = categoryMedia.map((m) => m.id);
+                    const ok = await confirmDialog({
+                      title: `Xóa toàn bộ ảnh trong "${activeCat}"`,
+                      message: `Toàn bộ ${ids.length} ảnh trong danh mục "${activeCat}" sẽ bị xóa khỏi Thư viện và gỡ khỏi các bài viết liên quan.`,
+                      confirmLabel: `Xóa toàn bộ ${ids.length} ảnh`,
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    const removed = await deleteMediaItems(ids);
+                    state.flower.mediaPage = 1;
+                    toast(`Đã xóa toàn bộ ${removed} ảnh khỏi "${activeCat}".`, 'ok');
+                  },
+                }),
+              ]),
+            ]),
             el(
               'div',
               { className: 'pool-grid' },
@@ -501,7 +582,27 @@ export function renderFlowers({ navigate }) {
                 const url = getMediaObjectUrl(m.id);
                 const fmtLabel = getImageFormatLabel(m.type, m.name);
                 const needsConv = needsFanpageConversion(m.type, m.name);
-                const thumbBox = el('div', { className: 'thumb-item' });
+                const isSelected = catSelectedSet.has(m.id);
+                const thumbBox = el('div', { className: 'thumb-item', style: isSelected ? 'border-color:var(--primary);box-shadow:0 0 0 2px rgba(37,99,235,0.16);' : '' });
+                const chkLabel = el(
+                  'label',
+                  {
+                    className: 'media-select-chk',
+                    title: 'Chọn ảnh',
+                    onClick: (e) => e.stopPropagation(),
+                  },
+                  el('input', {
+                    type: 'checkbox',
+                    checked: isSelected,
+                    'aria-label': `Chọn ảnh ${m.name}`,
+                    onChange: (e) => {
+                      if (e.target.checked) catSelectedSet.add(m.id);
+                      else catSelectedSet.delete(m.id);
+                      state.flower.selectedMediaIds = [...catSelectedSet];
+                      emit('flower');
+                    },
+                  })
+                );
                 const img = el('img', {
                   src: url,
                   alt: m.name,
@@ -516,12 +617,13 @@ export function renderFlowers({ navigate }) {
                     );
                   },
                 });
+                thumbBox.appendChild(chkLabel);
                 thumbBox.appendChild(img);
                 thumbBox.appendChild(
                   el('span', {
                     className: `thumb-fmt-tag${needsConv ? ' warn' : ''}`,
                     text: m.convertedFrom ? m.convertedFrom.replace(/\s+/g, '') : fmtLabel,
-                    title: needsConv ? 'Cần bấm "Tối ưu & chuẩn hóa FB" để chuyển sang JPG/PNG' : 'Định dạng tương thích Fanpage',
+                    title: needsConv ? 'Cần bấm "Tối ưu & chuẩn hóa FB" để chuyển sang JPG' : 'Định dạng tương thích Fanpage',
                   })
                 );
                 thumbBox.appendChild(
@@ -549,24 +651,75 @@ export function renderFlowers({ navigate }) {
                   el('div', {
                     className: 'pool-card-meta mono',
                     text: m.width ? `${m.width}×${m.height} · ${fmtBytes(m.size)}` : fmtBytes(m.size),
-                    title: m.qualityNote || (needsConv ? 'Nên chuẩn hóa sang JPG/PNG' : 'Chuẩn Fanpage'),
+                    title: m.qualityNote || (needsConv ? 'Nên chuẩn hóa sang JPG' : 'Chuẩn Fanpage'),
                   }),
                 ]);
               })
             ),
-            categoryMedia.length > MAX_POOL_PREVIEW
-              ? el('div', { className: 'row', style: 'margin-top:10px;' }, [
-                  el('button', {
-                    type: 'button',
-                    className: 'btn btn-sm',
-                    text: state.flower.showAllMedia
-                      ? 'Thu gọn danh sách ảnh'
-                      : `Xem tất cả ${categoryMedia.length} ảnh`,
-                    onClick: () => {
-                      state.flower.showAllMedia = !state.flower.showAllMedia;
-                      emit('flower');
-                    },
-                  }),
+            catTotalPages > 1 || categoryMedia.length > 12
+              ? el('div', { className: 'pager-bar' }, [
+                  el('div', { className: 'row', style: 'gap:10px;align-items:center;flex-wrap:wrap;' }, [
+                    el('span', {
+                      className: 'field-help mono',
+                      text: `Hiển thị ${catStartIdx + 1}–${catEndIdx} / ${categoryMedia.length} ảnh (trang ${catPage}/${catTotalPages})`,
+                    }),
+                    el(
+                      'select',
+                      {
+                        value: String(catPageSize),
+                        'aria-label': 'Số ảnh mỗi trang trong danh mục',
+                        style: 'min-height:32px;padding:0 8px;font-size:12px;',
+                        onChange: (e) => {
+                          state.flower.mediaPageSize = Number(e.target.value) || 12;
+                          state.flower.mediaPage = 1;
+                          emit('flower');
+                        },
+                      },
+                      [12, 24, 48].map((sz) => el('option', { value: String(sz), selected: catPageSize === sz, text: `${sz} ảnh / trang` }))
+                    ),
+                  ]),
+                  el('div', { className: 'pager-btns' }, [
+                    el('button', {
+                      type: 'button',
+                      className: 'btn btn-sm',
+                      disabled: catPage <= 1,
+                      text: '← Trước',
+                      onClick: () => {
+                        state.flower.mediaPage = Math.max(1, catPage - 1);
+                        emit('flower');
+                      },
+                    }),
+                    ...(() => {
+                      const btns = [];
+                      const sP = Math.max(1, catPage - 2);
+                      const eP = Math.min(catTotalPages, sP + 4);
+                      const aS = Math.max(1, eP - 4);
+                      for (let pNum = aS; pNum <= eP; pNum++) {
+                        btns.push(
+                          el('button', {
+                            type: 'button',
+                            className: `btn btn-sm${pNum === catPage ? ' active' : ''}`,
+                            text: String(pNum),
+                            onClick: () => {
+                              state.flower.mediaPage = pNum;
+                              emit('flower');
+                            },
+                          })
+                        );
+                      }
+                      return btns;
+                    })(),
+                    el('button', {
+                      type: 'button',
+                      className: 'btn btn-sm',
+                      disabled: catPage >= catTotalPages,
+                      text: 'Sau →',
+                      onClick: () => {
+                        state.flower.mediaPage = Math.min(catTotalPages, catPage + 1);
+                        emit('flower');
+                      },
+                    }),
+                  ]),
                 ])
               : null,
           ]

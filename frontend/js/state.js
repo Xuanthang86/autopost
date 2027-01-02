@@ -74,6 +74,9 @@ export const state = {
   mediaFilter: {
     group: 'all',
     search: '',
+    page: 1,
+    pageSize: 12,
+    selectedIds: [],
   },
   flowerCategories: [...DEFAULT_FLOWER_CATEGORIES],
   flower: {
@@ -98,6 +101,9 @@ export const state = {
     customDaysByCategory: {}, // { [category]: [{ date: 'YYYY-MM-DD', hours: '08:00, 19:30' }] }
     search: '',
     showAllMedia: false,
+    mediaPage: 1,
+    mediaPageSize: 12,
+    selectedMediaIds: [],
   },
   settings: {
     defaultHours: '08:00, 19:30',
@@ -854,6 +860,55 @@ export async function deleteMediaItem(id) {
   logActivity('media', `Đã xóa ảnh "${removed.name}"`, '', 'info');
   emit('media');
   return true;
+}
+
+export async function deleteMediaItems(ids = []) {
+  const idSet = new Set((ids || []).filter(Boolean));
+  if (!idSet.size) return 0;
+
+  const beforeLen = state.media.length;
+  state.media = state.media.filter((m) => !idSet.has(m.id));
+  const deletedCount = beforeLen - state.media.length;
+  if (!deletedCount) return 0;
+
+  for (const id of idSet) {
+    if (mediaBlobUrlCache.has(id)) {
+      URL.revokeObjectURL(mediaBlobUrlCache.get(id));
+      mediaBlobUrlCache.delete(id);
+    }
+  }
+
+  let touched = false;
+  state.posts.forEach((p) => {
+    const next = p.fileIds.filter((fid) => !idSet.has(fid));
+    if (next.length !== p.fileIds.length) {
+      p.fileIds = next;
+      touched = true;
+    }
+  });
+  if (touched) savePosts();
+
+  state.mediaFilter.selectedIds = (state.mediaFilter.selectedIds || []).filter((id) => !idSet.has(id));
+  state.flower.selectedMediaIds = (state.flower.selectedMediaIds || []).filter((id) => !idSet.has(id));
+
+  const db = await openMediaDB();
+  if (db) {
+    await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(MEDIA_STORE, 'readwrite');
+        const store = tx.objectStore(MEDIA_STORE);
+        for (const id of idSet) {
+          store.delete(id);
+        }
+        tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+  logActivity('media', `Đã xóa ${deletedCount} ảnh`, '', 'info');
+  emit('media');
+  return deletedCount;
 }
 
 export async function clearAllLocalData() {

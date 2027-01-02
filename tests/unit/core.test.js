@@ -18,6 +18,14 @@ import {
 import { validateAiPayload, buildAiPrompt } from '../../backend/services/aiService.js';
 import { redactSecrets } from '../../backend/config/env.js';
 import { blockSensitiveFiles } from '../../backend/middleware/security.js';
+import {
+  validateCreateJobPayload,
+  createPublishJob,
+  authorizeJob,
+  attachJobPostMedia,
+  runPublishJob,
+  serializeJob,
+} from '../../backend/services/publishQueueService.js';
 
 test('splitBulkPosts splits Vietnamese numbered posts cleanly', () => {
   const input = `Bài 1: Khuyến mãi cuối tuần\nNội dung 1\n\nBài 2: Ra mắt sản phẩm\nNội dung 2`;
@@ -654,4 +662,58 @@ test('blockSensitiveFiles blocks _redirects, _headers, wrangler.jsonc, and .asse
   assert.equal(check('/.assetsignore').status, 404);
   assert.equal(check('/composer').passed, true);
 });
+
+test('publishQueueService validates payloads, enforces jobToken auth, runs jobs, and wipes tokens', async () => {
+  const futureUnix = Math.floor(Date.now() / 1000) + 3600;
+  const badPage = validateCreateJobPayload({
+    pages: [{ id: 'abc/../../me', name: 'Bad', access_token: 'EAA12345678901234567890' }],
+    posts: [{ id: 'p_1', text: 'Hello', now: true, expectedFiles: 0 }],
+  });
+  assert.ok(badPage.error);
+
+  const valid = validateCreateJobPayload({
+    pages: [{ id: '12345678901', name: 'T Flora', access_token: 'EAA12345678901234567890_SECRET' }],
+    posts: [
+      { id: 'p_now', text: 'Bài đăng ngay', now: true, expectedFiles: 1 },
+      { id: 'p_sched', text: 'Bài hẹn giờ', now: false, time: '2027-01-05T08:00', scheduledUnix: futureUnix, expectedFiles: 0 },
+    ],
+  });
+  assert.ok(valid.data);
+
+  const { jobId, jobToken, snapshot } = createPublishJob(valid.data);
+  assert.equal(snapshot.totalOps, 2);
+  assert.equal(JSON.stringify(snapshot).includes('EAA12345678901234567890_SECRET'), false);
+
+  // Wrong token denied, right token allowed
+  assert.equal(authorizeJob(jobId, 'Bearer wrong-token').status, 403);
+  const auth = authorizeJob(jobId, `Bearer ${jobToken}`);
+  assert.ok(auth.job);
+
+  // Attach image buffer to first post
+  const mediaRes = attachJobPostMedia(auth.job, 'p_now', Buffer.from([0xff, 0xd8, 0xff]), 'image/jpeg', 'hoa.jpg');
+  assert.equal(mediaRes.ok, true);
+
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, method: init.method });
+    return {
+      ok: true,
+      json: async () => ({ id: url.endsWith('/photos') ? 'photo_99' : 'post_88' }),
+    };
+  };
+
+  const doneSnap = await runPublishJob(auth.job, { fetchImpl: fakeFetch });
+  assert.equal(doneSnap.status, 'completed');
+  assert.equal(doneSnap.okOps, 2);
+  assert.equal(doneSnap.posts[0].status, 'published');
+  assert.equal(doneSnap.posts[1].status, 'scheduled_meta');
+  assert.equal(calls.some((c) => c.url.includes('/12345678901/photos')), true);
+  assert.equal(calls.filter((c) => c.url.includes('/12345678901/feed')).length, 2);
+
+  // Verify access tokens and uploaded file buffers are wiped from RAM after completion
+  assert.equal(auth.job.pages[0].access_token, '');
+  assert.equal(auth.job.posts[0].files.length, 0);
+  assert.equal(JSON.stringify(serializeJob(auth.job)).includes('SECRET'), false);
+});
+
 
